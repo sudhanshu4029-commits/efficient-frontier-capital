@@ -1,0 +1,23 @@
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets and private data (never commit)
+.env
+data/
+live/snapshots/
+research/private/
+config/coverage.yaml
+reports/
+excel/*.xlsx
+*.duckdb
+*.duckdb.wal
+
+# Executor scratch
+.superpowers/
