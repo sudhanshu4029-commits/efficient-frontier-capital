@@ -25,6 +25,18 @@ class Limits(BaseModel):
     min_weight: float = 0.02
 
 
+class CostRates(BaseModel):
+    verified_on: str = "unverified"
+    brokerage_pct: float = 0.0
+    stt_pct: float = 0.001
+    stamp_buy_pct: float = 0.00015
+    exchange_pct: float = 0.0000297
+    sebi_pct: float = 0.000001
+    gst_pct: float = 0.18
+    dp_sell_inr: float = 15.93
+    slippage_bps: float = 5
+
+
 class Schedule(BaseModel):
     timezone: str = "Asia/Kolkata"
     refresh_time: str = "18:30"
@@ -58,6 +70,8 @@ class Settings(BaseSettings):
     risk_aversion_clients: list[float] = [2, 4, 8]
     limits: Limits = Limits()
     schedule: Schedule = Schedule()
+    costs: CostRates = CostRates()
+    cash_buffer: float = 0.005
 
     @classmethod
     def settings_customise_sources(cls, settings_cls, init_settings, env_settings,
