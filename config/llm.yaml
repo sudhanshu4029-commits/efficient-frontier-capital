@@ -1,0 +1,13 @@
+# Which model each desk uses. Change one line to switch a desk.
+# EFC_LLM_PROVIDER=<provider> forces every tier to that provider's default_model.
+prompt_version: "v1"
+monthly_token_budget: 2000000     # alert at 80%
+tiers:
+  triage:   {provider: ollama,     model: "qwen3:4b",          fallback: [],                     max_retries: 2}
+  analyst:  {provider: claude_sdk, model: "claude-sonnet-5-5", fallback: ["ollama:qwen3:4b"],    max_retries: 2}
+  advocate: {provider: claude_sdk, model: "claude-sonnet-5-5", fallback: ["ollama:qwen3:4b"],    max_retries: 2}
+  writer:   {provider: claude_sdk, model: "claude-sonnet-5-5", fallback: [],                     max_retries: 2}
+providers:
+  ollama:     {default_model: "qwen3:4b"}
+  claude_sdk: {default_model: "claude-sonnet-5-5"}
+  claude_api: {default_model: "claude-sonnet-5-5"}
