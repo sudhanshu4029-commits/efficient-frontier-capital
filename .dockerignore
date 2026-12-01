@@ -1,0 +1,9 @@
+.venv
+data
+live
+reports
+.git
+.superpowers
+__pycache__
+docs
+tests

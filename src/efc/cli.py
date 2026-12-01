@@ -26,3 +26,30 @@ def db_summary() -> None:
     for table, info in summary(connect()).items():
         rng = f"  {info['col']} {info['min']} .. {info['max']}" if "min" in info else ""
         typer.echo(f"{table:20s} {info['rows']:>10,d}{rng}")
+
+
+llm_app = typer.Typer(no_args_is_help=True)
+app.add_typer(llm_app, name="llm")
+
+
+@llm_app.command("smoke")
+def llm_smoke(provider: str = typer.Option(..., help="ollama | claude_sdk | claude_api")) -> None:
+    """Ask one provider 2+3 and validate the JSON answer (cache bypassed)."""
+    import os
+
+    from pydantic import BaseModel
+
+    from efc.llm import LLMUnavailable, generate
+
+    class SmokeAnswer(BaseModel):
+        answer: int
+
+    os.environ["EFC_LLM_PROVIDER"] = provider
+    try:
+        out = generate("triage", "You are a calculator. Answer in JSON.",
+                       [{"role": "user", "content": "What is 2+3? Put the number in 'answer'."}],
+                       schema=SmokeAnswer, use_cache=False)
+    except LLMUnavailable as e:
+        typer.echo(f"{provider}: UNAVAILABLE ({e.reason}) {e}")
+        raise typer.Exit(1) from e
+    typer.echo(f"{provider}: answer={out.answer}")

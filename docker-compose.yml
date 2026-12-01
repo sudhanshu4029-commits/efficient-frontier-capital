@@ -1,0 +1,22 @@
+# App container. The user's existing `ollama` container is NOT managed here:
+# it is only attached to the shared network with `docker network connect efc-net ollama`.
+services:
+  app:
+    build: .
+    image: efc-app
+    environment:
+      EFC_OLLAMA_URL: http://ollama:11434
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+      - ./live:/app/live
+      - ./reports:/app/reports
+      # Claude Pro plan login for the claude_sdk provider (read-only).
+      - ${USERPROFILE:-~}/.claude/.credentials.json:/root/.claude/.credentials.json:ro
+    networks: [efc-net]
+networks:
+  efc-net:
+    external: true

@@ -70,14 +70,15 @@ def _strip_fences(text: str) -> str:
     return (m.group(1) if m else text).strip()
 
 
-def _run(tier: str, system: str, messages: list[dict], schema: type[BaseModel] | None):
+def _run(tier: str, system: str, messages: list[dict], schema: type[BaseModel] | None,
+         use_cache: bool = True):
     con, pv = _con(), _config().get("prompt_version", "v1")
     json_schema = schema.model_json_schema() if schema else None
     chain, max_retries = _route(tier)
     errors: list[str] = []
     for pname, model in chain:
         key = cache.cache_key(pname, model, system, messages, json_schema, pv)
-        hit = cache.get(con, key)
+        hit = cache.get(con, key) if use_cache else None
         if hit is not None:
             return schema.model_validate_json(hit) if schema else hit
         msgs = list(messages)
@@ -118,8 +119,9 @@ def _ms(t0: float) -> float:
     return (time.perf_counter() - t0) * 1000
 
 
-def generate(tier: str, system: str, messages: list[dict], schema: type[BaseModel]) -> BaseModel:
-    return _run(tier, system, messages, schema)
+def generate(tier: str, system: str, messages: list[dict], schema: type[BaseModel],
+             use_cache: bool = True) -> BaseModel:
+    return _run(tier, system, messages, schema, use_cache)
 
 
 def generate_text(tier: str, system: str, messages: list[dict]) -> str:
