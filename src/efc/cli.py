@@ -53,3 +53,20 @@ def llm_smoke(provider: str = typer.Option(..., help="ollama | claude_sdk | clau
         typer.echo(f"{provider}: UNAVAILABLE ({e.reason}) {e}")
         raise typer.Exit(1) from e
     typer.echo(f"{provider}: answer={out.answer}")
+
+
+data_app = typer.Typer(no_args_is_help=True)
+app.add_typer(data_app, name="data")
+
+
+@data_app.command("refresh")
+def data_refresh(download: bool = typer.Option(True, help="Fetch new raw files first")) -> None:
+    """Download raw files (optional) and rebuild all data tables from data/raw/."""
+    from efc.config import get_settings
+    from efc.data.load import refresh
+    from efc.db import connect
+
+    s = get_settings()
+    out = refresh(connect(), s.path(s.raw_dir), download=download)
+    for k, v in out.items():
+        typer.echo(f"{k}: {v}")
