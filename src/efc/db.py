@@ -33,3 +33,16 @@ def summary(con: duckdb.DuckDBPyConnection) -> dict[str, dict]:
             info.update(col=dcol, min=str(lo), max=str(hi))
         out[table] = info
     return out
+
+
+def insert_df(con: duckdb.DuckDBPyConnection, sql: str, df, name: str = "_df") -> None:
+    """Run `sql` (which selects from `name`) with `df` registered, on a fresh cursor.
+
+    A cursor avoids DuckDB 2.x refusing register() while another result is open.
+    """
+    cur = con.cursor()
+    try:
+        cur.register(name, df)
+        cur.execute(sql)
+    finally:
+        cur.close()
