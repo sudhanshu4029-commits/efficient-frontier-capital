@@ -23,6 +23,22 @@ services:
         bind:
           create_host_path: false
     networks: [efc-net]
+  scheduler:
+    image: efc-app
+    command: ["efc", "live", "scheduler"]
+    restart: unless-stopped
+    environment:
+      EFC_OLLAMA_URL: http://ollama:11434
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+      - ./live:/app/live
+      - ./reports:/app/reports
+    networks: [efc-net]
+    profiles: [live]
 networks:
   efc-net:
     external: true

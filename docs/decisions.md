@@ -28,3 +28,45 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-02 | covariance_unbalanced (v2) | Demeaned returns scaled by sqrt(T/n_i) before Ledoit–Wolf, gaps then set to 0 | Replaces the v1 row above: keeps each stock's own-sample variance (v1 understated a 36-month stock's σ by ~23%). Set before B goes live. |
 | 2026-12-02 | untradeable_names | Names whose liquidity cap is below the per-name floor are not candidates; held names with no price on the fill day are kept at their last close and not traded | Prevents a zero-ADV or suspended stock from freezing the book. |
 | 2026-12-02 | incomplete_sessions | Price rows without open/close/adj_close are dropped at ingest | A refresh during market hours returned today's row with no close. |
+
+## Execution Guide p. 16 parameters (fixed 2026-12-02, before B's first live run)
+
+| Parameter | Value | Where |
+|---|---|---|
+| AI route | Claude Pro plan via Agent SDK (`claude_sdk`); Ollama `qwen3:4b` for triage and offline mode; `claude_api` off | `config/llm.yaml` |
+| Risk-free series | IIMA `RF`, carried forward (flagged) past the last release | rows above |
+| Market proxy | Nifty 100 TRI; ^CNX100 price-index proxy until the TRI CSV is supplied | rows above |
+| Estimation window | 60 months, minimum 36 to include a stock | `config/settings.yaml` |
+| Market risk premium | Not set separately: enters through implied λ = mean/var of the 60-month market excess return (floor 1.0) and Π = λΣw | `strategy_b.py` |
+| Covariance estimator | Ledoit–Wolf (constant-variance target) for optimisation; sample covariance only in the Excel twin | `risk_models.py` |
+| Single-stock and sector caps | 10% and 25% | settings |
+| y* cap | y* ∈ [0, 1]: no borrowing, no shorting the risky portfolio | `cal.py` |
+| Market-cap weight method | Latest shares outstanding × historical close (not free float) | rows above |
+| λ estimation | From the market's excess return and variance, 60 months, floor 1.0 | rows above |
+| τ | 0.05 | settings |
+| Name count method | 20–30 long-only names: pre-screen, drop < 2%, re-solve with a per-name floor | README |
+| Beta band | 0.85–1.15 to the Nifty 100 | settings |
+| Tracking error target | ≤ 6% annualised, ex ante | settings |
+| Turnover cap | 30% one-way per month (live weekly decisions use the same cap per decision) | settings |
+| Liquidity cap | Position ≤ 5% of 20-day average traded value at notional NAV | settings |
+| Backtest rebalance frequency | Monthly (live: weekly) | rows above |
+| Bootstrap | Stationary block bootstrap, mean block 6 months, 5,000 draws, 90% interval | `bootstrap.py` |
+| Devil's advocate confidence cut | AI views: a counter-case rated strong halves Idzorek confidence; human views are never auto-cut (the counter-case is shown) | P3 |
+| View size cap | \|Q\| ≤ 8% per 3 months, pro-rata by horizon, never above 16% | P3 |
+| Confidence decay | Idzorek confidence halves every 30 days unless the view is refreshed | P3 |
+| Transaction cost rates | Row `cost_rates` above (≈ 0.34% round trip on ₹1 lakh) | settings |
+| Notional NAV | ₹1,00,00,000 | settings |
+
+## Scorecard rules (spec §5.6, fixed 2026-12-02, before 31 Dec 2026)
+
+- Every view records `horizon_months` and an explicit `p_hit` (probability the view is right) at entry, separate from the Idzorek confidence.
+- **Hit:** the realised return over the horizon has the same sign as Q. Absolute views: stock return in excess of its CAPM expected return over the horizon. Relative views: long leg minus short leg (equal-weighted legs).
+- **Brier score** = mean of (p_hit − hit)² per source; calibration curve by p_hit bucket (0.5–0.6, 0.6–0.7, 0.7–0.8, 0.8–1.0).
+- Also per source: hit rate, average realised vs predicted Q. Sources: `human`, each AI desk, `quant`.
+- A view is scored once, at the end of its horizon; a view withdrawn early is scored at withdrawal with its p_hit unchanged.
+
+## Live book B (fixed 31 Dec 2026)
+
+- B = Black–Litterman with no views (μ = Π) → constrained optimiser with all v1 limits → hard-limit check → paper broker with the cost model above. Weekly decision on the first trading day of each ISO week at 09:00 IST from the prior close; fills at that day's open, booked after the evening refresh. Stale data → no trade.
+- The first decision is taken after the 31 Dec 2026 close (fills at the next open). Its snapshot SHA-256 is committed to the public track-record repo; the snapshot stays private.
+- Any change to how B's weights are computed is a new, separately named book. VaR, stress, the CIO and alerts (P4) report on B but never change it.

@@ -70,3 +70,62 @@ def data_refresh(download: bool = typer.Option(True, help="Fetch new raw files f
     out = refresh(connect(), s.path(s.raw_dir), download=download)
     for k, v in out.items():
         typer.echo(f"{k}: {v}")
+
+
+live_app = typer.Typer(no_args_is_help=True)
+app.add_typer(live_app, name="live")
+
+
+@live_app.command("run-b")
+def live_run_b(ts: str = typer.Option("", help="Decision time, ISO (default: now, IST)"),
+               repo: str = typer.Option("", help="Local clone of the public track-record repo")):
+    """Decide strategy B now (stale data -> no trade), write the snapshot and its hash."""
+    from datetime import datetime
+    from pathlib import Path
+
+    from efc.db import connect
+    from efc.live.jobs import weekly_b
+    from efc.live.scheduler import _now
+
+    run_ts = datetime.fromisoformat(ts) if ts else _now()
+    r = weekly_b(connect(), run_ts, track_repo=Path(repo) if repo else None)
+    typer.echo(f"{r.status} {r.snapshot_path or ''}")
+
+
+@live_app.command("settle")
+def live_settle() -> None:
+    """Fill pending orders whose next open is now in the database."""
+    from efc.db import connect
+    from efc.live.jobs import settle_pending
+
+    typer.echo(f"trades: {settle_pending(connect())}")
+
+
+@live_app.command("push-hash")
+def live_push_hash(path: str, repo: str) -> None:
+    """Commit a snapshot's SHA-256 (never the snapshot) to the track-record repo and push."""
+    from pathlib import Path
+
+    from efc.live.hashlog import commit_hash
+
+    typer.echo(commit_hash(Path(path), Path(repo)))
+
+
+@live_app.command("push-pending")
+def live_push_pending(repo: str) -> None:
+    """Publish every unpublished snapshot hash to the track-record repo (run on the host)."""
+    from pathlib import Path
+
+    from efc.db import connect
+    from efc.live.hashlog import push_pending
+
+    for line in push_pending(connect(), Path(repo)):
+        typer.echo(line)
+
+
+@live_app.command("scheduler")
+def live_scheduler() -> None:
+    """Run the APScheduler loop (used by the app container)."""
+    from efc.live.scheduler import main
+
+    main()

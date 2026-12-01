@@ -28,3 +28,4 @@ CREATE TABLE IF NOT EXISTS llm_cache (key VARCHAR PRIMARY KEY, provider VARCHAR,
 CREATE TABLE IF NOT EXISTS llm_usage (ts TIMESTAMP, tier VARCHAR, provider VARCHAR, model VARCHAR, input_tokens INTEGER, output_tokens INTEGER, latency_ms DOUBLE, cost_inr DOUBLE, ok BOOLEAN, error VARCHAR);
 CREATE TABLE IF NOT EXISTS audit_log (ts TIMESTAMP, step VARCHAR, cycle_date DATE, inputs JSON, outputs JSON, status VARCHAR);
 CREATE TABLE IF NOT EXISTS live_snapshots (book VARCHAR, snap_date DATE, path VARCHAR, sha256 VARCHAR, pushed BOOLEAN, as_of TIMESTAMP);
+CREATE TABLE IF NOT EXISTS pending_orders (book VARCHAR, decision_ts TIMESTAMP, as_of DATE, target JSON, betas JSON, sectors JSON, adv JSON, waived JSON, status VARCHAR, created_at TIMESTAMP, settled_at TIMESTAMP);

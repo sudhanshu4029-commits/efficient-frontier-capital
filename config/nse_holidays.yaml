@@ -1,0 +1,6 @@
+# NSE capital-market trading holidays (weekdays only). Source: NSE "Trading holidays for the
+# calendar year" circulars. Fill 2027 from the official circular when NSE publishes it
+# (usually mid-December); until then a missing holiday only makes the stale-data guard hold
+# the book for that day (safe failure), never trade on stale prices.
+"2026": ["2026-12-25"]
+"2027": ["2027-01-26"]

@@ -17,8 +17,9 @@ def flag_daily_jumps(daily: pd.DataFrame, threshold: float = 0.35) -> pd.DataFra
     d = daily.dropna(subset=["adj_close"]).sort_values(["ticker", "date"])
     jump = d.groupby("ticker")["adj_close"].pct_change()
     hit = d[jump.abs() > threshold].assign(value=jump[jump.abs() > threshold])
-    out = pd.DataFrame({"month_end": hit["date"] + pd.offsets.MonthEnd(0), "symbol": hit["ticker"],
-                        "kind": f"daily_jump_gt_{round(threshold * 100)}pct", "value": hit["value"]})
+    kind = f"daily_jump_gt_{round(threshold * 100)}pct"
+    out = pd.DataFrame({"month_end": hit["date"] + pd.offsets.MonthEnd(0),
+                        "symbol": hit["ticker"], "kind": kind, "value": hit["value"]})
     return out.drop_duplicates(["month_end", "symbol"]).reset_index(drop=True)
 
 
