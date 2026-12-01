@@ -15,3 +15,5 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-02 | factors_source | IIMA four factors, survivorship-bias-adjusted monthly file | Decimals; month labels → calendar month-end. |
 | 2026-12-02 | benchmark_source | `price_index_proxy` (^CNX100 price index via yfinance) until a Nifty 100 TRI CSV from niftyindices.com is placed in `data/raw/benchmark/<date>/` | Refresh prefers a real TRI file automatically. The proxy understates the benchmark by the dividend yield (~1.2–1.5%/yr); every result built on it says so. |
 | 2026-12-02 | outlier_threshold | \|monthly return\| > 50% → `data_flags`, excluded from estimation until `reviewed = true` | First refresh flagged 48 stock-months (mostly Adani group, IDEA); they look genuine and await review. |
+| 2026-12-02 | market_weights_method | latest shares outstanding (yfinance) × close on/before as_of, over members | Bias noted in README Limitations. |
+| 2026-12-02 | bl_omega | Idzorek closed form ω_k = τ·(1−c)/c·p_kΣp_k' ; τ = 0.05 | Matches PyPortfolioOpt to 1e-4 (test). |
