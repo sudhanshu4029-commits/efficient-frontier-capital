@@ -20,3 +20,5 @@ Planning complete (2 Dec 2026). Build starts with Phase P0. Theory-only fund (st
 
 ## Limitations
 _Filled in as the build goes._
+
+- **Survivorship bias (temporary):** index membership currently runs in `current_only` mode, so backtests use today's Nifty 100 members for every past date. The point-in-time loader exists (`efc.data.membership`, from an index-changes file); filling the 2012–2026 changes from NSE index-review circulars is a P5 task that must finish before the ablation. The live record from 31 Dec 2026 is unaffected.
