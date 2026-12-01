@@ -9,6 +9,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, Settings
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config"
+ENV_FILE = ROOT / ".env"
 
 
 class Limits(BaseModel):
@@ -37,17 +38,19 @@ class _YamlSource(PydanticBaseSettingsSource):
 
     def __call__(self) -> dict:
         path = CONFIG_DIR / "settings.yaml"
-        return yaml.safe_load(path.read_text()) if path.exists() else {}
+        return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="EFC_", env_nested_delimiter="__", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="EFC_", env_nested_delimiter="__", extra="ignore",
+                                      env_file_encoding="utf-8")
 
     db_path: Path = Path("data/efc.duckdb")
     raw_dir: Path = Path("data/raw")
     live_dir: Path = Path("live")
     reports_dir: Path = Path("reports")
     ollama_url: str = "http://localhost:11434"
+    llm_provider: str | None = None   # EFC_LLM_PROVIDER forces every tier
     nav_inr: float = 10_000_000
     tau: float = 0.05
     window_months: int = 60
@@ -57,8 +60,9 @@ class Settings(BaseSettings):
     schedule: Schedule = Schedule()
 
     @classmethod
-    def settings_customise_sources(cls, settings_cls, init_settings, env_settings, *args, **kw):
-        return (init_settings, env_settings, _YamlSource(settings_cls))
+    def settings_customise_sources(cls, settings_cls, init_settings, env_settings,
+                                   dotenv_settings, file_secret_settings):
+        return (init_settings, env_settings, dotenv_settings, _YamlSource(settings_cls))
 
     def path(self, p: Path) -> Path:
         """Resolve a configured path against the project root."""
@@ -66,7 +70,7 @@ class Settings(BaseSettings):
 
 
 def get_settings() -> Settings:
-    return Settings()
+    return Settings(_env_file=ENV_FILE if ENV_FILE.exists() else None)
 
 
 @cache

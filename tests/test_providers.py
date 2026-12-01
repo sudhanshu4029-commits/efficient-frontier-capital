@@ -103,3 +103,10 @@ def test_smoke_cli_uses_forced_provider_without_cache(tmp_path, monkeypatch):
     finally:
         configure(reset=True)
         monkeypatch.delenv("EFC_LLM_PROVIDER", raising=False)
+
+
+def test_ollama_bad_body_unavailable():
+    bad = httpx.MockTransport(lambda r: httpx.Response(200, text="<html>"))
+    client = httpx.Client(transport=bad)
+    with pytest.raises(LLMUnavailable):
+        OllamaProvider("http://ollama:11434", client=client).complete("m", "s", MSG, SCHEMA)

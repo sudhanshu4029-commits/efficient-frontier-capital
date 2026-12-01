@@ -23,6 +23,10 @@ class OllamaProvider:
             r.raise_for_status()
         except (httpx.HTTPError, OSError) as e:
             raise LLMUnavailable(f"ollama: {e}", reason="ollama_down") from e
-        d = r.json()
-        return Completion(d["message"]["content"], d.get("prompt_eval_count", 0),
-                          d.get("eval_count", 0), model, self.name)
+        try:
+            d = r.json()
+            text = d["message"]["content"]
+        except (ValueError, KeyError, TypeError) as e:
+            raise LLMUnavailable(f"ollama: bad response body: {e}", reason="ollama_bad_body") from e
+        return Completion(text, d.get("prompt_eval_count", 0), d.get("eval_count", 0), model,
+                          self.name)

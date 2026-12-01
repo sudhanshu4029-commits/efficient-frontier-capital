@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ValidationError
 
-from efc.config import CONFIG_DIR
+from efc.config import CONFIG_DIR, get_settings
 from efc.llm import cache, usage
 from efc.llm.base import LLMUnavailable, Provider
 
@@ -34,7 +34,7 @@ def configure(con=None, config: dict | None = None, providers: dict | None = Non
 
 def _config() -> dict:
     if _state["config"] is None:
-        _state["config"] = yaml.safe_load((CONFIG_DIR / "llm.yaml").read_text())
+        _state["config"] = yaml.safe_load((CONFIG_DIR / "llm.yaml").read_text(encoding="utf-8"))
     return _state["config"]
 
 
@@ -55,8 +55,11 @@ def _provider(name: str) -> Provider:
 def _route(tier: str) -> tuple[list[tuple[str, str]], int]:
     cfg = _config()
     t = cfg["tiers"][tier]
-    forced = os.environ.get("EFC_LLM_PROVIDER")
+    forced = os.environ.get("EFC_LLM_PROVIDER") or get_settings().llm_provider
     if forced:
+        if forced not in cfg["providers"]:
+            raise LLMUnavailable(f"EFC_LLM_PROVIDER={forced!r} is not a configured provider",
+                                 reason="unknown_provider")
         return [(forced, cfg["providers"][forced]["default_model"])], t.get("max_retries", 2)
     chain = [(t["provider"], t["model"])]
     for fb in t.get("fallback", []):
@@ -79,8 +82,11 @@ def _run(tier: str, system: str, messages: list[dict], schema: type[BaseModel] |
     for pname, model in chain:
         key = cache.cache_key(pname, model, system, messages, json_schema, pv)
         hit = cache.get(con, key) if use_cache else None
-        if hit is not None:
-            return schema.model_validate_json(hit) if schema else hit
+        if hit is not None and hit.strip():
+            try:
+                return schema.model_validate_json(hit) if schema else hit
+            except ValidationError:
+                log.warning("stale cache row ignored for tier %s", tier)
         msgs = list(messages)
         for _attempt in range(max_retries + 1):
             t0 = time.perf_counter()
@@ -92,6 +98,9 @@ def _run(tier: str, system: str, messages: list[dict], schema: type[BaseModel] |
                 break
             usage.record(con, tier, pname, model, comp.input_tokens, comp.output_tokens,
                          _ms(t0), True)
+            if not comp.text.strip():
+                errors.append(f"{pname}:empty_reply")
+                continue
             if schema is None:
                 cache.put(con, key, pname, model, comp.text, comp.input_tokens,
                           comp.output_tokens)

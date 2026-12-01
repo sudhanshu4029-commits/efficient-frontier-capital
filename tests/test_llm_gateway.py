@@ -103,3 +103,36 @@ def test_generate_text(env):
     _, fake, _ = env
     fake.script(["A memo."])
     assert generate_text("triage", "sys", MSG) == "A memo."
+
+
+def test_empty_text_is_failure_not_cached(env):
+    con, fake, fake2 = env
+    fake.script(["", "  ", ""])
+    fake2.script(["Real memo."])
+    assert generate_text("triage", "sys", MSG) == "Real memo."
+    assert con.execute("select count(*) from llm_cache where trim(text) = ''").fetchone()[0] == 0
+
+
+def test_unknown_forced_provider_is_unavailable(env, monkeypatch):
+    monkeypatch.setenv("EFC_LLM_PROVIDER", "olama")
+    with pytest.raises(LLMUnavailable):
+        generate("triage", "sys", MSG, schema=Label)
+
+
+def test_bad_cache_row_is_a_miss(env):
+    con, fake, _ = env
+    fake.script(['{"type":"results"}', '{"type":"fresh"}'])
+    generate("triage", "sys", MSG, schema=Label)
+    con.execute("update llm_cache set text = '{\"nope\": 1}'")
+    assert generate("triage", "sys", MSG, schema=Label).type == "fresh"
+
+
+def test_dotenv_forces_provider(env, monkeypatch, tmp_path):
+    import efc.config as cfg
+
+    _, fake, fake2 = env
+    (tmp_path / ".env").write_text("EFC_LLM_PROVIDER=fake2\n")
+    monkeypatch.setattr(cfg, "ENV_FILE", tmp_path / ".env")
+    fake2.script(['{"type":"results"}'])
+    generate("triage", "sys", MSG, schema=Label)
+    assert fake2.calls == 1 and fake.calls == 0

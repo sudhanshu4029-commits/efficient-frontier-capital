@@ -14,8 +14,14 @@ services:
       - ./config:/app/config
       - ./live:/app/live
       - ./reports:/app/reports
-      # Claude Pro plan login for the claude_sdk provider (read-only).
-      - ${USERPROFILE:-~}/.claude/.credentials.json:/root/.claude/.credentials.json:ro
+      # Claude Pro plan login for the claude_sdk provider (read-only). Never auto-created:
+      # if the host is logged out, compose fails loudly instead of making a directory there.
+      - type: bind
+        source: ${USERPROFILE:-~}/.claude/.credentials.json
+        target: /root/.claude/.credentials.json
+        read_only: true
+        bind:
+          create_host_path: false
     networks: [efc-net]
 networks:
   efc-net:

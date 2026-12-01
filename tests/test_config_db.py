@@ -42,3 +42,11 @@ def test_summary_counts(tmp_path):
     con = connect(tmp_path / "t.duckdb")
     out = summary(con)
     assert out["audit_log"]["rows"] == 0
+
+
+def test_yaml_read_as_utf8(tmp_path, monkeypatch):
+    import efc.config as cfg
+
+    (tmp_path / "settings.yaml").write_bytes("tau: 0.04  # ₹ – note\n".encode())
+    monkeypatch.setattr(cfg, "CONFIG_DIR", tmp_path)
+    assert cfg.get_settings().tau == 0.04
