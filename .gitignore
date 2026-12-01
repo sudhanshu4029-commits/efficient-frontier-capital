@@ -10,11 +10,11 @@ build/
 
 # Secrets and private data (never commit)
 .env
-data/
-live/snapshots/
-research/private/
-config/coverage.yaml
-reports/
+/data/
+/live/snapshots/
+/research/private/
+/config/coverage.yaml
+/reports/
 excel/*.xlsx
 *.duckdb
 *.duckdb.wal
