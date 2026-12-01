@@ -27,6 +27,10 @@ def recon(metric: str, python_vals: dict, excel_vals: dict, tol: float, step: st
     rows = []
     for item, pv in python_vals.items():
         ev = excel_vals.get(item)
+        try:
+            ev = None if ev is None else float(ev)
+        except (TypeError, ValueError):  # an Excel error such as #NAME? is a FAIL, not a crash
+            ev = None
         diff = None if ev is None else abs(float(pv) - float(ev))
         ok = diff is not None and diff <= tol
         rows.append(ReconRow(date.today().isoformat(), step, metric, str(item), float(pv),
@@ -80,7 +84,9 @@ def pick_symbols(con, as_of: date, n: int = 15, window: int = 60) -> list[str]:
     by: dict[str, list[str]] = {}
     for s in complete:
         by.setdefault(sec.get(s, "?"), []).append(s)
-    out: list[str] = []
+    out: list[str] = [s for s in ("TCS", "INFY", "WIPRO") if s in complete]
+    for s in out:
+        by[sec.get(s, "?")].remove(s)
     while len(out) < n and any(by.values()):
         for k in sorted(by):
             if by[k] and len(out) < n:
@@ -112,3 +118,43 @@ if __name__ == "__main__":
     print(f"{len(rows) - len(bad)}/{len(rows)} PASS; max diff "
           f"{max(float("inf") if r.abs_diff is None else r.abs_diff for r in rows):.2e}")
     sys.exit(1 if bad else 0)
+
+
+def solve_tangency(path: Path, k: int, n_sectors: int) -> None:
+    """Run Excel Solver on the TANGENCY sheet via COM (Windows host)."""
+    import subprocess
+
+    from openpyxl.utils import get_column_letter
+
+    from efc.config import get_settings
+
+    lim = get_settings().limits
+    ps1 = Path(__file__).parent / "solver.ps1"
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1),
+                    "-Path", str(path), "-LastCol", get_column_letter(k + 1), "-SectorFirst", "9",
+                    "-SectorLast", str(8 + n_sectors), "-MaxStock", str(lim.max_stock),
+                    "-MaxSector", str(lim.max_sector)], check=True, capture_output=True)
+
+
+def recon_full(con, as_of: date, perf=None, out: Path | None = None) -> list[ReconRow]:
+    """Parts 1–3: build, Solver, recalc, then compare every RECON key with Python."""
+    from efc.quant.scl import excess_panel
+    from excel.build_twin import OUT, build_twin, twin_inputs
+    from excel.twin_parts import python_reference, tol_for
+
+    syms = pick_symbols(con, as_of)
+    path = build_twin(con, syms, as_of, out or OUT, parts=True, perf=perf)
+    sectors, w_mkt, lam = twin_inputs(con, syms, as_of)
+    solve_tangency(path, len(syms), len(set(sectors.reindex(syms).fillna("UNKNOWN"))))
+    recalc(path)
+    import openpyxl
+
+    ws = openpyxl.load_workbook(path, data_only=True)["RECON"]
+    xl = {r[0]: r[1] for r in ws.iter_rows(min_row=2, values_only=True)}
+    wide, _ = excess_panel(con, as_of, 60)
+    py = python_reference(wide[syms].dropna(), sectors, w_mkt, lam, perf)
+    rows: list[ReconRow] = []
+    for key, val in py.items():
+        rows += recon(key.split("_")[0], {key: val}, {key: xl.get(key)}, tol_for(key),
+                      "T17 twin 2-3")
+    return rows

@@ -46,3 +46,38 @@ def test_twin_layout_matches_python(tmp_path, raw_dir):
     sm = wb["SCL_summary"]
     formulas = [c.value for c in sm["B"][1:4]]
     assert all(str(f).startswith("=SLOPE(") for f in formulas)
+
+
+def test_twin_parts_sheets_and_reference(tmp_path, raw_dir):
+    import pandas as pd
+
+    from efc.config import Limits
+    from excel.twin_parts import python_reference, tol_for
+
+    con = connect(tmp_path / "a.duckdb")
+    refresh(con, raw_dir, download=False)
+    syms = ["TCS", "INFY", "WIPRO", "HINDUNILVR", "ITC"]
+    me = pd.date_range("2024-01-31", periods=12, freq="ME")
+    perf = pd.DataFrame({"month_end": me, "r_B": np.linspace(-0.02, 0.03, 12),
+                         "r_A": np.linspace(-0.01, 0.02, 12), "rf": 0.005})
+    path = build_twin(con, syms, date(2025, 12, 31), out=tmp_path / "t.xlsx", parts=True, perf=perf)
+    wb = openpyxl.load_workbook(path)
+    for name in ["COV", "TANGENCY", "CAL", "BL", "PERF", "RECON"]:
+        assert name in wb.sheetnames
+    keys = [r[0].value for r in wb["RECON"].iter_rows(min_row=2)]
+    assert {"tangency_sigma", "w_TCS", "ystar_4", "bl_INFY", "perf_sharpe"} <= set(keys)
+    assert str(wb["BL"]["B14"].value).startswith("=B3+")
+    assert "MINVERSE" in str(wb["BL"]["B12"].value)
+    assert "_xlfn.COVARIANCE.S" in str(wb["COV"]["B2"].value)
+    assert tol_for("w_TCS") == 0.005 and tol_for("bl_TCS") == 1e-4
+    from efc.quant.scl import excess_panel
+    wide, _ = excess_panel(con, date(2025, 12, 31), 60)
+    ref = python_reference(wide[syms].dropna(), pd.Series({s: "X" + s for s in syms}),
+                           pd.Series(0.2, index=syms), 2.0, perf,
+                           limits=Limits(max_stock=0.4, max_sector=0.6))
+    assert abs(sum(ref[f"w_{s}"] for s in syms) - 1) < 1e-6
+
+
+def test_recon_excel_error_is_fail(tmp_path):
+    rows = recon("beta", {"TCS": 1.0}, {"TCS": "#NAME?"}, tol=0.001, step="T17", log_path=tmp_path / "l.csv")
+    assert rows[0].status == "FAIL"
