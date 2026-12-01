@@ -12,8 +12,12 @@ from efc.data import benchmark, factors
 from efc.data.checks import flag_outliers, store_flags
 from efc.data.membership import build_membership
 from efc.data.prices import YFinanceSource, monthly_returns, store_prices, store_returns
-from efc.data.universe import (download_constituents, load_constituents, seed_symbol_map,
-                               store_universe)
+from efc.data.universe import (
+    download_constituents,
+    load_constituents,
+    seed_symbol_map,
+    store_universe,
+)
 from efc.db import insert_df
 
 PRICE_START = date(2006, 1, 1)
