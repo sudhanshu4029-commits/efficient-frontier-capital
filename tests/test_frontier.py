@@ -78,3 +78,14 @@ def test_cal_y_star():
     assert out.loc[2, "y_star"] == pytest.approx(1.0)  # 1.0625 capped
     assert out.loc[8, "exp_ret"] == pytest.approx(RF + out.loc[8, "y_star"] * (0.15 - RF))
     assert out.loc[8, "sigma"] == pytest.approx(out.loc[8, "y_star"] * 0.20)
+
+
+def test_unbalanced_lw_keeps_short_history_variance():
+    from efc.portfolio.risk_models import lw_cov_unbalanced
+
+    r = pd.DataFrame(rng.normal(0, 0.08, (60, 3)), columns=["A", "B", "C"])
+    r.loc[:23, "C"] = np.nan  # only 36 months
+    c = lw_cov_unbalanced(r)
+    want = r["C"].var(ddof=1) * 12
+    assert abs(c.loc["C", "C"] / want - 1) < 0.15
+    assert np.all(np.linalg.eigvalsh(c.values) > 0)

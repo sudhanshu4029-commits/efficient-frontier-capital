@@ -11,6 +11,17 @@ def flag_outliers(returns: pd.DataFrame, threshold: float = 0.50) -> pd.DataFram
                          "kind": "abs_ret_gt_50pct", "value": f["ret"]}).reset_index(drop=True)
 
 
+def flag_daily_jumps(daily: pd.DataFrame, threshold: float = 0.35) -> pd.DataFrame:
+    """One-day |adj_close move| > threshold: the signature of an unadjusted split or bonus
+    (a 1:1 bonus halves the price overnight even when the month's return looks normal)."""
+    d = daily.dropna(subset=["adj_close"]).sort_values(["ticker", "date"])
+    jump = d.groupby("ticker")["adj_close"].pct_change()
+    hit = d[jump.abs() > threshold].assign(value=jump[jump.abs() > threshold])
+    out = pd.DataFrame({"month_end": hit["date"] + pd.offsets.MonthEnd(0), "symbol": hit["ticker"],
+                        "kind": f"daily_jump_gt_{round(threshold * 100)}pct", "value": hit["value"]})
+    return out.drop_duplicates(["month_end", "symbol"]).reset_index(drop=True)
+
+
 def estimation_mask(returns: pd.DataFrame, flags: pd.DataFrame) -> pd.Series:
     """True where a (month_end, symbol) row may be used for estimation."""
     bad = set(zip(pd.to_datetime(flags["month_end"]), flags["symbol"], strict=True))

@@ -9,7 +9,7 @@ import pandas as pd
 from efc import audit
 from efc.config import CONFIG_DIR
 from efc.data import benchmark, factors
-from efc.data.checks import flag_outliers, store_flags
+from efc.data.checks import flag_daily_jumps, flag_outliers, store_flags
 from efc.data.membership import build_membership
 from efc.data.prices import YFinanceSource, monthly_returns, store_prices, store_returns
 from efc.data.universe import (
@@ -98,6 +98,7 @@ def refresh(con, raw_dir: Path, download: bool = True) -> dict:
     con.execute("delete from returns_monthly")
     out["returns"] = store_returns(con, rets, _stamp(pfold))
     out["new_flags"] = store_flags(con, flag_outliers(rets))
+    out["new_jump_flags"] = store_flags(con, flag_daily_jumps(daily))
 
     bf = _benchmark_file(raw_dir)
     if bf:

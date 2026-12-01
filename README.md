@@ -26,3 +26,5 @@ _Filled in as the build goes._
 
 - **Survivorship bias (temporary):** index membership currently runs in `current_only` mode, so backtests use today's Nifty 100 members for every past date. The point-in-time loader exists (`efc.data.membership`, from an index-changes file); filling the 2012–2026 changes from NSE index-review circulars is a P5 task that must finish before the ablation. The live record from 31 Dec 2026 is unaffected.
 - **Market-cap weights** (for the equilibrium Π) use today's shares outstanding × historical prices, so past weights ignore buybacks, issues and free-float changes.
+- **Backtest fills:** the monthly backtest assumes trades at the decision month-end close (weights earn the whole next month). The live book fills at the next open through the paper broker, so the backtest is mildly optimistic on timing.
+- **Realised returns use the data as stored:** flagged months (|monthly| > 50% or a one-day jump > 35%) are kept out of estimation, but a backtest still earns them, since the price source is split- and bonus-adjusted and most flags are genuine moves. Any confirmed bad row must be corrected in `data/raw/`, not skipped.

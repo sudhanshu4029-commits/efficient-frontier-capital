@@ -54,3 +54,23 @@ def test_store_prices_and_returns_idempotent(tmp_path):
     assert con.execute("select ret from returns_monthly").fetchone()[0] == pytest.approx(0.05)
     assert np.isfinite(con.execute("select count(*) from returns_monthly").fetchone()[0])
     assert con.execute("select min(date) from prices_daily").fetchone()[0] == date(2024, 1, 31)
+
+
+def test_incomplete_day_rows_dropped(tmp_path):
+    con = connect(tmp_path / "t.duckdb")
+    d = _daily("AAA", ["2024-01-30", "2024-01-31"], [100.0, 101.0])
+    d.loc[1, ["close", "adj_close"]] = np.nan  # intraday pull: no close yet
+    store_prices(con, d)
+    assert con.execute("select max(date) from prices_daily").fetchall()[0][0] == date(2024, 1, 30)
+    r = monthly_returns(d)
+    assert r.empty or r["ret"].notna().all()
+
+
+def test_daily_jump_flags_unadjusted_bonus():
+    from efc.data.checks import flag_daily_jumps
+
+    # 1:1 bonus left unadjusted: price halves overnight while the stock rises over the month
+    d = _daily("AAA", ["2024-01-30", "2024-01-31", "2024-02-01", "2024-02-29"], [100, 100, 50, 60])
+    f = flag_daily_jumps(d, threshold=0.35)
+    assert list(f["symbol"]) == ["AAA"] and str(f["month_end"].iloc[0].date()) == "2024-02-29"
+    assert f["kind"].iloc[0] == "daily_jump_gt_35pct"

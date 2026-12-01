@@ -80,3 +80,14 @@ def test_hopeless_holds_previous(case):
     r = optimise(mu, cov, betas, SECTORS, wb, prev, tiny, S)
     assert r.status == "held"
     pd.testing.assert_series_equal(r.weights, prev)
+
+
+def test_zero_adv_name_does_not_force_hold(case):
+    mu, cov, betas, wb, adv = case
+    adv2 = adv.copy()
+    adv2.iloc[:36] = 0.0  # only 24 names are tradeable
+    mu2 = mu.copy()
+    mu2.iloc[:36] = mu.max() + 0.05  # the most attractive names are untradeable
+    r = optimise(mu2, cov, betas, SECTORS, wb, None, adv2, S)
+    assert r.status != "held"
+    assert (r.weights.reindex(SYMS[:36]).fillna(0) == 0).all()

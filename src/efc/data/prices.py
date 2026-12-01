@@ -46,8 +46,14 @@ class YFinanceSource:
         return out
 
 
+def complete_rows(daily: pd.DataFrame) -> pd.DataFrame:
+    """Drop rows without open/close/adj_close (e.g. a session pulled before the close)."""
+    return daily.dropna(subset=["open", "close", "adj_close"])
+
+
 def monthly_returns(daily: pd.DataFrame) -> pd.DataFrame:
     """Simple returns on adj_close, labelled with the calendar month-end date."""
+    daily = complete_rows(daily)
     d = daily.drop_duplicates(["date", "ticker"]).sort_values(["ticker", "date"])
     d = d.assign(month_end=d["date"] + pd.offsets.MonthEnd(0))
     last = d.groupby(["ticker", "month_end"], as_index=False)["adj_close"].last()
@@ -57,7 +63,7 @@ def monthly_returns(daily: pd.DataFrame) -> pd.DataFrame:
 
 
 def store_prices(con, daily: pd.DataFrame, downloaded_at: datetime | None = None) -> int:
-    df = daily.drop_duplicates(["date", "ticker"]).assign(downloaded_at=downloaded_at
+    df = complete_rows(daily).drop_duplicates(["date", "ticker"]).assign(downloaded_at=downloaded_at
                                                           or datetime.now())
     df = df[["date", "ticker", "open", "close", "adj_close", "volume", "downloaded_at"]]
     insert_df(con, "insert or replace into prices_daily select date::DATE, ticker, open, close, "

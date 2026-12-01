@@ -43,13 +43,15 @@ def _run_b(con, start, end, settings) -> pd.DataFrame:
                    for d in delta if abs(d) > 1e-12) / nav_inr
         r = con.execute("select symbol, ret from returns_monthly where month_end = ?",
                         [t1]).df().set_index("symbol")["ret"]
-        r = r.reindex(w.index).fillna(0.0)  # a held stock with no return earns 0 (logged below)
+        missing = [x for x in w.index if x not in r.index]
+        r = r.reindex(w.index).fillna(0.0)  # a held stock with no return earns 0 (counted)
         rp = float(w @ r)
         nav_g *= 1 + rp
         nav_n *= (1 - cost) * (1 + rp)
         w_drift = w * (1 + r) / (1 + rp)
         rows.append({"month_end": t1, "nav_gross": nav_g, "nav_net": nav_n,
-                     "turnover": float(delta[delta > 0].sum()), "status": res.status})
+                     "turnover": float(delta[delta > 0].sum()), "status": res.status,
+                     "missing_returns": len(missing)})
     return pd.DataFrame(rows)
 
 

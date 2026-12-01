@@ -75,12 +75,15 @@ def optimise(mu, cov, betas, sectors, w_bench, w_prev, adv_inr, settings,
                      list(RELAX_ORDER))
     cap_liq_all = (lim.max_adv_frac * adv_inr.reindex(allx).fillna(0.0) / settings.nav_inr)
 
-    candidates = list(mu.sort_values(ascending=False).index[:PRESCREEN])
-    candidates += [a for a in wb.sort_values(ascending=False).index[:PRESCREEN]
+    floor = min(lim.min_weight / 2, 1.0 / lim.max_names)
+    ok = cap_liq_all.index[cap_liq_all >= floor]  # names that can hold the floor weight
+    candidates = list(mu.reindex(ok).dropna().sort_values(ascending=False).index[:PRESCREEN])
+    candidates += [a for a in wb.reindex(ok).sort_values(ascending=False).index[:PRESCREEN]
                    if a not in candidates and wb[a] > 0]
     if wp is not None:
-        candidates += [a for a in wp[wp > 0].index if a not in candidates]
-
+        candidates += [a for a in wp[wp > 0].index if a not in candidates and a in ok]
+    if len(candidates) < lim.min_names:
+        return held
     drop: list[str] = []
     for step in [None, *RELAX_ORDER]:
         if step is not None:
@@ -97,7 +100,6 @@ def optimise(mu, cov, betas, sectors, w_bench, w_prev, adv_inr, settings,
                 break
             if a not in keep:
                 keep.append(a)
-        floor = min(lim.min_weight / 2, 1.0 / lim.max_names)
         final = _solve(keep, *args, cap_liq_all.reindex(keep).values, lim, lam, drop, floor)
         if final is None:
             continue

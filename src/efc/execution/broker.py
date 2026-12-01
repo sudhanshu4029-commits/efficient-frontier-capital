@@ -62,15 +62,26 @@ def rebalance(con, book: str, target: pd.Series, decision_ts: datetime, *, betas
         audit.log(con, "rebalance", decision_ts.date(), {"book": book}, {}, "no_fill_date")
         return []
     px = con.execute("select symbol, open, close from prices_daily where date = ?", [fd]).df()
-    px = px.set_index("symbol")
+    px = px.dropna(subset=["open", "close"]).set_index("symbol")
     qty, cash = book_state(con, book, s)
-    syms = sorted(set(qty.index) | set(target[target > 0].index))
-    missing = [x for x in syms if x not in px.index]
+    wanted = set(target[target > 0].index)
+    missing = sorted((set(qty.index) | wanted) - set(px.index))
+    frozen: dict[str, float] = {}  # held names with no price: keep qty, value at last close
+    for x in missing:
+        if x in qty.index:
+            last = con.execute("select close from prices_daily where symbol = ? and date <= ? "
+                               "and close is not null order by date desc limit 1",
+                               [x, fd]).fetchall()
+            frozen[x] = float(last[0][0]) if last else 0.0
     if missing:
         audit.log(con, "rebalance", decision_ts.date(), {"book": book},
-                  {"missing_prices": missing}, "no_price")
-        return []
+                  {"no_price_on_fill_date": missing, "kept_at_last_close": sorted(frozen)},
+                  "warning")
+    syms = sorted((set(qty.index) | wanted) - set(missing))
+    for x, p in frozen.items():
+        px.loc[x, ["open", "close"]] = [p, p]
     nav_open = cash + float(sum(qty.get(x, 0) * px.at[x, "open"] for x in qty.index))
+    target = target.drop(index=[x for x in missing if x in target.index])
     investable = nav_open * (1 - s.cash_buffer)
     want = {x: math.floor(float(target.get(x, 0.0)) * investable / px.at[x, "open"])
             for x in syms}
@@ -93,6 +104,7 @@ def rebalance(con, book: str, target: pd.Series, decision_ts: datetime, *, betas
                         [book, oid, fd, x, side, n, price, value, c, now])
             trades.append(Trade(book, oid, fd, x, side, n, price, value, c))
     held = {x: want[x] for x in syms if want[x] > 0}
+    held |= {x: int(qty[x]) for x in frozen}
     con.execute("delete from positions where book = ? and date = ?", [book, fd])
     for x, n in held.items():
         p = float(px.at[x, "close"])

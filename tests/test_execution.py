@@ -85,3 +85,14 @@ def test_rebalance_fills_next_open_and_nav_identity(con):
     assert nav == pytest.approx(cash + pos)
     assert cash > 0
     assert nav < S.nav_inr * 1.05 and nav > S.nav_inr * 0.95
+
+
+def test_missing_price_does_not_freeze_book(con):
+    w = pd.Series(1 / 25, index=SYMS)
+    rebalance(con, "B", w, datetime(2026, 12, 28, 18, 0), betas=BETAS, sectors=SECT, adv=ADV)
+    con.execute("delete from prices_daily where symbol = 'S00' and date > '2026-12-29'")
+    t2 = rebalance(con, "B", w, datetime(2026, 12, 29, 18, 0), betas=BETAS, sectors=SECT, adv=ADV)
+    assert con.execute("select count(*) from nav where book='B' and date='2026-12-30'").fetchall()[0][0] == 1
+    assert all(t.symbol != "S00" for t in t2)
+    held = con.execute("select qty from positions where book='B' and date='2026-12-30' and symbol='S00'").fetchall()
+    assert held and held[0][0] > 0  # kept, valued at its last close
