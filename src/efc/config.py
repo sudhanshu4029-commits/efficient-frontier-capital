@@ -1,0 +1,75 @@
+"""Settings: config/settings.yaml, overridden by EFC_* environment variables."""
+
+from functools import cache
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parents[2]
+CONFIG_DIR = ROOT / "config"
+
+
+class Limits(BaseModel):
+    max_stock: float = 0.10
+    max_sector: float = 0.25
+    beta_min: float = 0.85
+    beta_max: float = 1.15
+    max_te: float = 0.06
+    max_turnover: float = 0.30
+    max_adv_frac: float = 0.05
+    min_names: int = 20
+    max_names: int = 30
+    min_weight: float = 0.02
+
+
+class Schedule(BaseModel):
+    timezone: str = "Asia/Kolkata"
+    refresh_time: str = "18:30"
+    rebalance_day: str = "mon"
+    rebalance_time: str = "09:00"
+
+
+class _YamlSource(PydanticBaseSettingsSource):
+    def get_field_value(self, field, field_name):  # pragma: no cover - unused
+        return None, field_name, False
+
+    def __call__(self) -> dict:
+        path = CONFIG_DIR / "settings.yaml"
+        return yaml.safe_load(path.read_text()) if path.exists() else {}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="EFC_", env_nested_delimiter="__", extra="ignore")
+
+    db_path: Path = Path("data/efc.duckdb")
+    raw_dir: Path = Path("data/raw")
+    live_dir: Path = Path("live")
+    reports_dir: Path = Path("reports")
+    ollama_url: str = "http://localhost:11434"
+    nav_inr: float = 10_000_000
+    tau: float = 0.05
+    window_months: int = 60
+    min_obs_months: int = 36
+    risk_aversion_clients: list[float] = [2, 4, 8]
+    limits: Limits = Limits()
+    schedule: Schedule = Schedule()
+
+    @classmethod
+    def settings_customise_sources(cls, settings_cls, init_settings, env_settings, *args, **kw):
+        return (init_settings, env_settings, _YamlSource(settings_cls))
+
+    def path(self, p: Path) -> Path:
+        """Resolve a configured path against the project root."""
+        return p if p.is_absolute() else ROOT / p
+
+
+def get_settings() -> Settings:
+    return Settings()
+
+
+@cache
+def settings() -> Settings:
+    """Cached settings for runtime code (tests call get_settings())."""
+    return Settings()

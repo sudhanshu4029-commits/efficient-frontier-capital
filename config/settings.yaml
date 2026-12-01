@@ -1,0 +1,27 @@
+# Fixed parameters. Changing a value here needs a dated row in docs/decisions.md.
+db_path: data/efc.duckdb
+raw_dir: data/raw
+live_dir: live
+reports_dir: reports
+ollama_url: http://localhost:11434
+nav_inr: 10000000          # notional NAV, Rs 1 crore
+tau: 0.05                  # Black-Litterman tau
+window_months: 60          # estimation window
+min_obs_months: 36         # minimum history to include a stock
+risk_aversion_clients: [2, 4, 8]
+limits:
+  max_stock: 0.10
+  max_sector: 0.25
+  beta_min: 0.85
+  beta_max: 1.15
+  max_te: 0.06             # annualised ex-ante tracking error
+  max_turnover: 0.30       # one-way, per month
+  max_adv_frac: 0.05       # position <= 5% of 20-day avg traded value
+  min_names: 20
+  max_names: 30
+  min_weight: 0.02
+schedule:
+  timezone: Asia/Kolkata
+  refresh_time: "18:30"
+  rebalance_day: mon
+  rebalance_time: "09:00"
