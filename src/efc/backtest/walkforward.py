@@ -1,0 +1,64 @@
+"""Walk-forward backtests. A = benchmark; B = theory only, rebalanced monthly after costs.
+
+Decision at month-end t uses only data dated ≤ t; the weights earn month t+1's returns."""
+
+from datetime import date
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+
+from efc.config import get_settings
+from efc.execution.costs import cost_inr
+from efc.portfolio.strategy_b import b_target
+
+
+def _months(con, start: date, end: date) -> list[date]:
+    return [r[0] for r in con.execute(
+        "select month_end from benchmark where month_end between ? and ? order by 1",
+        [start, end]).fetchall()]
+
+
+def _run_a(con, start, end) -> pd.DataFrame:
+    b = con.execute("select month_end, ret from benchmark where month_end > ? and month_end <= ?"
+                    " order by 1", [start, end]).df()
+    nav = np.cumprod(1 + b["ret"].to_numpy())
+    return pd.DataFrame({"month_end": b["month_end"], "nav_gross": nav, "nav_net": nav,
+                         "turnover": 0.0, "status": "benchmark"})
+
+
+def _run_b(con, start, end, settings) -> pd.DataFrame:
+    months = _months(con, start, end)
+    nav_g, nav_n = 1.0, 1.0
+    w_drift: pd.Series | None = None
+    rows = []
+    for t, t1 in zip(months[:-1], months[1:], strict=True):
+        res, _ = b_target(con, t, w_drift, settings)
+        w = res.weights[res.weights > 0]
+        prev = w_drift if w_drift is not None else pd.Series(dtype=float)
+        delta = w.reindex(w.index.union(prev.index), fill_value=0.0) - prev.reindex(
+            w.index.union(prev.index), fill_value=0.0)
+        nav_inr = settings.nav_inr * nav_n
+        cost = sum(cost_inr("buy" if d > 0 else "sell", nav_inr * abs(d), settings.costs)
+                   for d in delta if abs(d) > 1e-12) / nav_inr
+        r = con.execute("select symbol, ret from returns_monthly where month_end = ?",
+                        [t1]).df().set_index("symbol")["ret"]
+        r = r.reindex(w.index).fillna(0.0)  # a held stock with no return earns 0 (logged below)
+        rp = float(w @ r)
+        nav_g *= 1 + rp
+        nav_n *= (1 - cost) * (1 + rp)
+        w_drift = w * (1 + r) / (1 + rp)
+        rows.append({"month_end": t1, "nav_gross": nav_g, "nav_net": nav_n,
+                     "turnover": float(delta[delta > 0].sum()), "status": res.status})
+    return pd.DataFrame(rows)
+
+
+def run_strategy(con, name: Literal["A", "B"], start: date = date(2012, 1, 31),
+                 end: date | None = None, freq: str = "M", settings=None) -> pd.DataFrame:
+    if freq != "M":
+        raise ValueError("only monthly rebalancing is defined (docs/decisions.md)")
+    s = settings or get_settings()
+    end = end or con.execute("select max(month_end) from benchmark").fetchall()[0][0]
+    out = _run_a(con, start, end) if name == "A" else _run_b(con, start, end, s)
+    out["month_end"] = pd.to_datetime(out["month_end"])
+    return out.reset_index(drop=True)
