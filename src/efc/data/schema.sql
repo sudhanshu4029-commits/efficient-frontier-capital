@@ -36,3 +36,4 @@ CREATE TABLE IF NOT EXISTS fin_annual (symbol VARCHAR, fy INTEGER, item VARCHAR,
 CREATE TABLE IF NOT EXISTS fin_quarterly (symbol VARCHAR, quarter_end DATE, item VARCHAR, value_inr_cr DOUBLE, as_of TIMESTAMP);
 CREATE TABLE IF NOT EXISTS alerts (as_of DATE, symbol VARCHAR, kind VARCHAR, detail VARCHAR, created_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS events_raw (url VARCHAR PRIMARY KEY, source VARCHAR, title VARCHAR, symbol VARCHAR, published_at TIMESTAMP, fetched_at TIMESTAMP, text_path VARCHAR, status VARCHAR, reason VARCHAR);
+CREATE TABLE IF NOT EXISTS events (id VARCHAR PRIMARY KEY, symbol VARCHAR, type VARCHAR, materiality VARCHAR, summary VARCHAR, quote VARCHAR, as_of TIMESTAMP, sources VARCHAR[], created_at TIMESTAMP);

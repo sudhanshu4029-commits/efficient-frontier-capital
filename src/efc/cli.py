@@ -168,13 +168,15 @@ def live_scheduler() -> None:
 
 @data_app.command("fundamentals")
 def data_fundamentals(symbols: list[str]) -> None:
-    """Load company exports from data/raw/fundamentals/<SYMBOL>.xlsx."""
+    """Load company exports from data/raw/fundamentals/ (any file name)."""
     from efc.config import get_settings
     from efc.research.fundamentals import CsvExportSource, ingest
 
     s = get_settings()
-    src = CsvExportSource(s.path(s.raw_dir) / "fundamentals")
-    for sym, n in ingest(_open_db(), src, symbols).items():
+    con = _open_db()
+    names = dict(con.execute("select symbol, company from universe").fetchall())
+    src = CsvExportSource(s.path(s.raw_dir) / "fundamentals", names)
+    for sym, n in ingest(con, src, symbols).items():
         typer.echo(f"{sym}: {n} rows")
 
 
@@ -242,3 +244,28 @@ def research_check() -> None:
 
     for a in run_thesis_checks(_open_db(), date.today()):
         typer.echo(f"{a.symbol} {a.kind}: {a.detail}")
+
+
+eval_app = typer.Typer(no_args_is_help=True)
+app.add_typer(eval_app, name="eval")
+
+
+@eval_app.command("events")
+def eval_events(provider: str = typer.Option(...), limit: int = typer.Option(0)) -> None:
+    """Score a provider's event labels against tests/eval/events.jsonl."""
+    import json
+    import os
+    import time
+
+    from efc.config import ROOT
+    from efc.desks.events import label_text, score_eval
+    from efc.llm import gateway
+
+    os.environ["EFC_LLM_PROVIDER"] = provider
+    gateway.configure(con=_open_db())
+    text = (ROOT / "tests" / "eval" / "events.jsonl").read_text(encoding="utf-8")
+    rows = [json.loads(x) for x in text.splitlines()]
+    t0 = time.perf_counter()
+    out = score_eval(rows[: limit or None], label_text)
+    out["seconds_per_item"] = round((time.perf_counter() - t0) / out["n"], 1)
+    typer.echo(json.dumps(out))

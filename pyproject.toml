@@ -29,6 +29,7 @@ dependencies = [
     "markdown>=3.11.4",
     "weasyprint>=70.0 ; sys_platform == 'linux'",
     "feedparser>=6.0.14",
+    "pypdf>=7.2.0",
 ]
 
 [project.scripts]

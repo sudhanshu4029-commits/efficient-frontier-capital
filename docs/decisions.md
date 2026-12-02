@@ -42,6 +42,7 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-02 | dcf_scenarios | Bear / bull shifts: growth ∓3 points, EBITDA margin ∓2 points, terminal growth −1 / +0.5 points | Starting values in blue cells; the analyst owns them. |
 | 2026-12-02 | small_turnover_budget | If part of the month's 30% is already used and the remainder makes the problem infeasible, B holds until next month instead of relaxing limits | Review finding: a 2% remainder had let the optimiser drop every soft limit and buy 11%. |
 | 2026-12-02 | unexplained_jump (extended) | The rule also covers held and target names when filling and marking: nothing is recorded or traded for that session until the split appears or the move is reviewed | A late-posted bonus issue would otherwise be booked as a loss and then multiply newly bought shares. |
+| 2026-12-02 | event_label_eval | Claude Sonnet on 40 invented filings: relevance 100%, type 100%, materiality 83%, quotes found 100%, 3.1 s each. Local `qwen3:4b`: not finished | The set and its labels were written by Claude, so its own score is flattering; Sudhanshu should check the labels. Triage model not yet chosen: stays `qwen3:4b` until the local score is in. |
 
 ## Execution Guide p. 16 parameters (fixed 2026-12-02, before B's first live run)
 
