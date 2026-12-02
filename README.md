@@ -9,6 +9,9 @@ A paper-traded Nifty 100 fund run like a real investment firm. I (the analyst) a
 ## Status
 Data layer, theory core, paper broker and live clock are built. Theory-only fund (strategy B) goes live on paper at the 31 Dec 2026 close.
 
+## Results so far
+After costs, the theory-only book trailed the Nifty 100 in the backtests. Adding momentum helped over 2012–2026 and hurt over 2023–2026, and its long-run lead disappears once the index's missing dividends are estimated. Nothing passes the test for luck. The AI and human books have no backtest and are judged live. Full note: [`backtests/results.md`](backtests/results.md).
+
 ## Folder map
 | Path | What's there |
 |---|---|
@@ -30,6 +33,7 @@ Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.1
 ## Limitations
 _Filled in as the build goes._
 
+- **The benchmark leaves out dividends** (a price index stands in for the Nifty 100 total-return index), while the books include them. Comparisons flatter the books by roughly 1.2–1.5% a year.
 - **Survivorship bias (mostly removed):** backtests use the Nifty 100 members of each date, rebuilt from NSE's index releases since 2012 (99 to 105 names a month; 12 changes whose release I could not find are bridged at the next review). Ten former members that merged or were delisted (among them HDFC, Cairn, Mindtree, Reliance Capital and Jaiprakash Associates) have no price history in the free source, so a backtest can never hold them. Using past members took strategy B's 2012–2026 result from 4.43x to 4.14x after costs.
 - **Market-cap weights** (for the equilibrium Π) use today's shares outstanding × historical prices, so past weights ignore buybacks, issues and free-float changes.
 - **Backtest fills:** the monthly backtest assumes trades at the decision month-end close (weights earn the whole next month). The live book fills at the next open through the paper broker, so the backtest is mildly optimistic on timing.
