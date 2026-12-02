@@ -15,7 +15,9 @@ from typing import Literal, get_args
 from pydantic import BaseModel, Field
 
 from efc import audit
+from efc.db import transaction
 from efc.desks.intake import RawItem, http_get
+from efc.live.calendar import now_ist
 from efc.llm import LLMUnavailable, generate
 
 EventType = Literal[
@@ -34,6 +36,8 @@ Materiality = Literal["low", "medium", "high"]
 TYPES = get_args(EventType)
 MAX_CHARS = 6000  # what the model reads; a filing's substance is on its first pages
 MIN_QUOTE = 15
+RETRY_FOR = timedelta(days=1)  # how long a failed PDF download is retried
+BAD_ANSWER = ("invalid_json", "empty_reply")  # the model is there, but this filing defeats it
 PROMPT = Path(__file__).parent / "prompts" / "label_event.md"
 
 
@@ -88,8 +92,8 @@ def _fingerprint(symbol: str, text: str) -> str | None:
 
 def source_passage(quote: str, text: str) -> str | None:
     """The passage of the text the model meant, word for word, or None. Small models garble digits
-    when copying ("41:00" for "410"), so a near copy is replaced by the real sentence. At least 85%
-    of the quote must match in runs of eight or more characters."""
+    when copying ("41:00" for "410"), so a near copy is replaced by the real words. At least 85% of
+    the quote must match in runs of eight or more characters that lie close together."""
     flat = re.sub(r"\s+", " ", text).strip()
     q = re.sub(r"\s+", " ", quote).strip()
     if quote_found(q, flat):
@@ -100,11 +104,20 @@ def source_passage(quote: str, text: str) -> str | None:
     windows = parts + [f"{a} {b}" for a, b in zip(parts, parts[1:], strict=False)]
     best, score = None, 0.0
     for w in windows:
-        blocks = SequenceMatcher(None, q.lower(), w.lower(), autojunk=False).get_matching_blocks()
-        cover = sum(b.size for b in blocks if b.size >= 8) / len(q)
-        if cover > score + 0.02:  # the shorter window wins a near tie
-            best, score = w, cover
-    return best[:300] if best and score >= 0.85 else None
+        m = SequenceMatcher(None, q.lower(), w.lower(), autojunk=False)
+        blocks = [x for x in m.get_matching_blocks() if x.size >= 8]
+        cover = sum(x.size for x in blocks) / len(q)
+        if cover < 0.85 or cover <= score + 0.02:  # the shorter window wins a near tie
+            continue
+        if len(w) > 300:  # no sentence breaks (a table, a letterhead): keep only the matched part
+            lo, hi = blocks[0].b, blocks[-1].b + blocks[-1].size
+            lo = w.rfind(" ", 0, lo) + 1
+            hi = w.find(" ", hi) if " " in w[hi:] else len(w)
+            if hi - lo > min(300, 1.5 * len(q) + 40):
+                continue
+            w = w[lo:hi]
+        best, score = w, cover
+    return best
 
 
 def _figures(s: str) -> set[str]:
@@ -113,7 +126,8 @@ def _figures(s: str) -> set[str]:
 
 def label_text(text: str, symbol: str) -> Label:
     system = PROMPT.read_text(encoding="utf-8")
-    body = f"Company: {symbol}\n\n<filing>\n{text[:MAX_CHARS]}\n</filing>"
+    safe = text[:MAX_CHARS].replace("</", "< /")  # a filing can't close its own tag
+    body = f"Company: {symbol}\n\n<filing>\n{safe}\n</filing>"
     return generate("triage", system, [{"role": "user", "content": body}], Label)
 
 
@@ -139,6 +153,7 @@ def _same(a: Event, b: Event) -> bool:
     return (
         (a.symbol, a.type) == (b.symbol, b.type)
         and abs(a.as_of - b.as_of) <= timedelta(days=2)
+        and _figures(a.quote) == _figures(b.quote)  # same wording, other amount: another event
         and SequenceMatcher(None, _norm(a.quote), _norm(b.quote), autojunk=False).ratio() >= 0.8
     )
 
@@ -155,29 +170,47 @@ def dedupe(events: list[Event]) -> list[Event]:
     return out
 
 
-def add_filing_text(item: RawItem, get: Callable[[str], bytes]) -> None:
-    """Append the PDF's text to the cached file once. News items keep only their headline."""
+def add_filing_text(item: RawItem, get: Callable[[str], bytes]) -> bool:
+    """Append the PDF's text to the cached file once. News items keep only their headline. False if
+    the download failed and is worth another try; after a day the cover note has to do."""
     if not item.url.lower().endswith(".pdf"):
-        return
+        return True
     text = item.text_path.read_text(encoding="utf-8")
     if MARK in text:
-        return
+        return True
     from pypdf import PdfReader
 
+    body = ""
     try:
-        pages = PdfReader(io.BytesIO(get(item.url))).pages[:6]
-        body = "\n".join(p.extract_text() or "" for p in pages)
-    except Exception:  # unreachable or a scanned image: the announcement text must do
-        body = ""
-    item.text_path.write_text(f"{text}{MARK}{body}", encoding="utf-8")
+        data = get(item.url)
+    except Exception:
+        if now_ist() - item.fetched_at < RETRY_FOR:
+            return False
+    else:
+        try:
+            body = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages[:6])
+        except Exception:  # damaged or encrypted: the cover note has to do
+            body = ""
+    clean = body.encode("utf-8", errors="replace").decode("utf-8")
+    item.text_path.write_text(f"{text}{MARK}{clean}", encoding="utf-8")
+    return True
 
 
 def _store(con, e: Event) -> None:
     con.execute("delete from events where id = ?", [e.id])
     con.execute(
         "insert into events values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [e.id, e.symbol, e.type, e.materiality, e.summary, e.quote, e.as_of, e.sources,
-         datetime.now()],
+        [
+            e.id,
+            e.symbol,
+            e.type,
+            e.materiality,
+            e.summary,
+            e.quote,
+            e.as_of,
+            e.sources,
+            datetime.now(),
+        ],
     )
 
 
@@ -198,49 +231,72 @@ def load_events(con, since: datetime, until: datetime) -> list[Event]:
     return [Event(**dict(zip(list(Event.model_fields), r, strict=True))) for r in rows]
 
 
+def _merge_into_store(con, e: Event) -> bool:
+    """Store the event, joined with a stored copy if there is one. True if it is new."""
+    window = timedelta(days=2)
+    twin = next(
+        (o for o in load_events(con, e.as_of - window, e.as_of + window) if _same(o, e)), None
+    )
+    if twin:
+        con.execute("delete from events where id = ?", [twin.id])
+        e = dedupe([twin, e])[0]
+    _store(con, e)
+    return twin is None
+
+
 def process_events(con, get: Callable[[str], bytes] = http_get) -> int:
-    """Label every kept item once. Returns new events. Stops quietly if no model is available."""
+    """Label every kept item once. Returns new events. If no model can be reached it stops and the
+    rest wait; a filing the model keeps answering badly is marked failed and the queue moves on."""
     rows = con.execute(
         "select source, url, title, symbol, published_at, fetched_at, text_path from events_raw "
         "where status = 'kept' order by published_at, url"
     ).fetchall()
-    new = labelled = 0
-    for *head, path in rows:
+
+    def mark(url: str, status: str, reason: str) -> None:
+        con.execute(
+            "update events_raw set status = ?, reason = ? where url = ?", [status, reason, url]
+        )
+
+    new = 0
+    for n, (*head, path) in enumerate(rows):
         item = RawItem(*head, Path(path))
         if not item.text_path.exists():
-            status, reason = "rejected", "text was purged before labelling"
-        else:
-            add_filing_text(item, get)
-            fp = _fingerprint(item.symbol, item.text_path.read_text(encoding="utf-8"))
-            first = con.execute("select url from filing_prints where fp = ?", [fp]).fetchall()
-            if first:
+            mark(item.url, "rejected", "text was purged before labelling")
+            continue
+        if not add_filing_text(item, get):
+            continue
+        fp = _fingerprint(item.symbol, item.text_path.read_text(encoding="utf-8"))
+        first = con.execute("select url from filing_prints where fp = ?", [fp]).fetchall()
+        if first:
+            with transaction(con):
                 _add_source(con, first[0][0], item.url)
-                con.execute("update events_raw set status = 'duplicate', reason = ? where url = ?",
-                            [first[0][0], item.url])
+                mark(item.url, "duplicate", first[0][0])
+            continue
+        try:
+            e = label_event(item)
+        except LLMUnavailable as err:
+            if err.reason.endswith(BAD_ANSWER):
+                mark(item.url, "failed", err.reason)
                 continue
-            try:
-                e = label_event(item)
-            except LLMUnavailable as err:
-                audit.log(con, "events", date.today(), {"left": len(rows) - labelled},
-                          {"reason": err.reason}, "llm_unavailable")
-                break
+            audit.log(
+                con,
+                "events",
+                date.today(),
+                {"left": len(rows) - n},
+                {"reason": err.reason},
+                "llm_unavailable",
+            )
+            break
+        with transaction(con):
             if fp:
                 con.execute("insert into filing_prints values (?, ?)", [fp, item.url])
-            labelled += 1
-            status = "labelled" if e else "rejected"
-            reason = e.type if e else "routine, or quote not found"
             if e:
-                window = timedelta(days=2)
-                near = load_events(con, e.as_of - window, e.as_of + window)
-                twin = next((o for o in near if _same(o, e)), None)
-                if twin:
-                    con.execute("delete from events where id = ?", [twin.id])
-                    e = dedupe([twin, e])[0]
-                else:
-                    new += 1
-                _store(con, e)
-        con.execute("update events_raw set status = ?, reason = ? where url = ?",
-                    [status, reason, item.url])
+                new += _merge_into_store(con, e)
+            mark(
+                item.url,
+                "labelled" if e else "rejected",
+                e.type if e else "routine, or quote not found",
+            )
     return new
 
 

@@ -21,6 +21,7 @@ FIXTURES = [
     "TCS and Infosys Ltd won deals in Q2 FY24; Wipro lost one on 2023-07-13.",
     "HCLTech raised guidance in July 2023, HCL Technologies said. ITC was flat in 2022-23.",
     "Between 01/04/2022 and March 31, 2023 INFY's margin rose from 21.5% to 22.0%.",
+    "Results for AY2019-20, 4QFY25, 9MFY25 and Mar25; also H1FY2023.",
     "Mahindra and Mahindra (M&M) sold 52,310 units in Nov'23 and 2,019 units abroad in CY2022.",
 ]
 CFG = {"prompt_version": "p1", "tiers": {"analyst": {"provider": "fake", "model": "m9", "max_retries": 0}},
@@ -31,7 +32,7 @@ CFG = {"prompt_version": "p1", "tiers": {"analyst": {"provider": "fake", "model"
 def test_masked_text_has_no_names_or_years(text):
     m = build_mapping(text, NAMES, ALIASES)
     out = mask(text, m)
-    assert not re.search(r"\b(19|20)\d\d\b", out)
+    assert not re.search(r"(?<![\d,])(?:19|20)\d\d(?!\d)|[FAC]Y ?\d|mar ?25", out, re.I)
     assert not re.search(r"tata|tcs|infosys|infy|wipro|hcl|\bitc\b|mahindra|m&m", out, re.I)
     assert unmask(out, m) == text
 
@@ -112,3 +113,41 @@ def test_model_down_is_logged_not_raised(con, fake):
 
 def test_no_material_events_means_no_call(con, fake):
     assert analyst_views(con, "POWER", T, "live") == [] and fake.calls == 0
+
+
+BIG = {"ADANIENT": "Adani Enterprises Ltd.", "ADANIPORTS": "Adani Ports and Special Economic Zone Ltd.",
+       "POWERGRID": "Power Grid Corporation of India Ltd.", "SBIN": "State Bank of India", "LT": "Larsen & Toubro Ltd."}
+
+
+def test_group_name_is_not_taken_for_one_company():
+    text = "ADANIPORTS: the Adani group's power and state projects helped L&T and SBI."
+    m = build_mapping(text, BIG, {"LT": ["L&T"], "SBIN": ["SBI"]})
+    out = mask(text, m)
+    ports = m["ADANIPORTS"]
+    assert not re.search(r"adani|L&T|SBI", out, re.I)
+    assert f"the {ports}" not in out and "power and state projects" in out  # ordinary words stay
+    assert unmask(out, m) == text
+
+
+def test_other_spelling_of_a_masked_company_still_resolves(con, fake):
+    fake.script([_reply(long=["CO_1_2"])])
+    assert [v.long for v in analyst_views(con, "IT", T, "backtest")] == [["INFY"]]
+
+
+def test_old_evidence_starts_with_less_confidence(con, fake):
+    con.execute("update events set as_of = ? where id = 'e1'", [T - timedelta(days=15)])
+    fake.script([_reply(confidence=0.6)])
+    (v,) = analyst_views(con, "IT", T, "live")
+    assert v.confidence == pytest.approx(0.6 * 0.5**0.5)
+
+
+def test_one_event_supports_one_view_only(con, fake):
+    from efc.views.store import save_view
+
+    two = json.loads(_reply())["views"] + json.loads(_reply(kind="relative", short=["WIPRO"]))["views"]
+    fake.script([json.dumps({"views": two})])
+    (v,) = analyst_views(con, "IT", T, "live")
+    save_view(con, v)
+    configure(config=CFG | {"prompt_version": "next week"})
+    fake.script([_reply()])
+    assert analyst_views(con, "IT", T + timedelta(days=7), "live") == []

@@ -19,9 +19,11 @@ drop:
     match: 'share price (highlights|live)|stock price history|stocks to (watch|buy)'
   debt_servicing:
     match: '(interest|principal|coupon) payments?|payment of .{0,20}(interest|principal)|redemption of commercial paper|confirmation of redemption|security cover certificate|debt service reserve'
+    unless: 'default|delay|fail|unpaid|not (made|paid)'
   depository_certificate:
     match: '74 ?\(5\)|depositories .{0,5}participants'
   employee_shares:
     match: '\b(ESOPs?|ESOS|ESPS)\b|employee stock option'
+    unless: 'results|outcome|buyback|dividend|bonus'
   xbrl_copy:                # the same disclosure is filed as a PDF
     match: '-XBRL\b'

@@ -102,3 +102,23 @@ def test_weights_tilt_only_toward_confident_views(con):
     assert high[sym] > b.weights[sym] + 0.01
     assert abs(low.get(sym, 0) - b.weights[sym]) < 0.5 * (high[sym] - b.weights[sym])
     assert np.isclose(high.sum(), 1)
+
+
+def test_recent_listing_does_not_remove_the_momentum_view(con):
+    con.execute("update returns_monthly set ret = 0.5 where symbol = 'S05' and month_end >= '2019-12-31'")  # top of the ranking
+    con.execute("delete from returns_monthly where symbol = 'S05' and month_end < '2019-06-30'")  # but only 18 months old
+    r, x, specs = book_target(con, "C", AS_OF, D, None, S)
+    assert "S05" not in x.cov.index and len(specs) == 1 and "S05" not in specs[0].long
+    assert not r.weights.equals(b_target(con, AS_OF, None, S)[0].weights)
+
+
+def test_view_on_an_inestimable_name_is_logged(con):
+    con.execute("delete from returns_monthly where symbol = 'S05' and month_end < '2019-06-30'")
+    _save(con, "human", "S05")
+    assert book_target(con, "H", AS_OF, D, None, S)[2] == []
+    assert con.execute("select count(*) from audit_log where step = 'view_check' and status = 'not_estimable'").fetchall()[0][0] == 1
+
+
+def test_momentum_view_does_not_decay_over_a_weekend(con):
+    (v,) = views_for_book(con, "C", AS_OF, datetime(2020, 12, 3, 9))
+    assert v.confidence == pytest.approx(0.30, abs=1e-5)

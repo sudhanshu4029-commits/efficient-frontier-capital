@@ -9,8 +9,9 @@ from efc.views.schema import View
 Q, CONFIDENCE, P_HIT, MIN_NAMES = 0.02, 0.30, 0.55, 20
 
 
-def momentum_views(con, as_of: datetime) -> list[View]:
-    """Fresh each time it is asked for; nothing is stored, so it never decays."""
+def momentum_views(con, as_of: datetime, universe=None) -> list[View]:
+    """Fresh each time it is asked for; nothing is stored, so it never decays. `universe`: names the
+    book can estimate, so a recent listing can't take a place and then be unusable."""
     r = con.execute(
         """
         select r.month_end, r.symbol, r.ret from returns_monthly r where r.month_end <= ?
@@ -23,6 +24,8 @@ def momentum_views(con, as_of: datetime) -> list[View]:
         return []
     m = momentum_12_1(r, as_of.date())
     m = m[m.index.isin(members_on(as_of.date(), con))]
+    if universe is not None:
+        m = m[m.index.isin(universe)]
     if len(m) < MIN_NAMES:
         return []
     ranked = m.rename_axis("symbol").reset_index().sort_values(["mom_12_1", "symbol"])["symbol"]

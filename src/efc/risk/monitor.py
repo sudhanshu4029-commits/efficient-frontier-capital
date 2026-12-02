@@ -21,7 +21,7 @@ DRAWDOWN_REVIEW = 0.15
 class RiskReport:
     book: str
     as_of: date
-    var_h: float  # 95%, one month, share of NAV
+    var_h: float  # 95%, one month, loss relative to r_f, share of NAV
     var_p: float
     drawdown: float  # from the peak, positive
     top5: dict[str, float]
@@ -51,6 +51,11 @@ def monitor(con, book: str, as_of: date, config: dict | None = None) -> RiskRepo
     if pos.empty:
         return None
     w = pos.set_index("symbol")["value_inr"]
+    nav = con.execute(
+        "select nav_inr from nav where book = ? and date <= ? order by date desc limit 1",
+        [book, as_of],
+    ).fetchall()[0][0]
+    invested = float(w.sum() / nav)  # the rest is cash, which does not move
     w = (w / w.sum()).sort_values(ascending=False)
     wide, _ = excess_panel(con, as_of, s.window_months)
     held = wide.reindex(columns=w.index)
@@ -79,13 +84,13 @@ def monitor(con, book: str, as_of: date, config: dict | None = None) -> RiskRepo
     return RiskReport(
         book=book,
         as_of=as_of,
-        var_h=hist_var(known, held),
-        var_p=param_var(known, cov, held[known.index].mean()),
+        var_h=invested * hist_var(known, held),
+        var_p=invested * param_var(known, cov, held[known.index].mean()),
         drawdown=dd,
         top5={k: float(v) for k, v in w.head(5).items()},
         sector_weights={k: float(v) for k, v in by_sector.items()},
         factor_exposures=factors,
-        stress={k: stress(w, con, k, config, betas) for k in config},
+        stress={k: invested * stress(w, con, k, config, betas) for k in config},
         breaches=breaches,
         review_required=dd >= DRAWDOWN_REVIEW,
     )

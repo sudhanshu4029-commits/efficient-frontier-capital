@@ -45,6 +45,9 @@ def test_drop_rules(title, rule):
     "L&T | Bagging/Receiving of orders/contracts: large order",
     "TCS Limited | Analysts/Institutional Investor Meet/Con. Call Updates: transcript of the earnings call",
     "Credit Rating: Vodafone Idea Limited has informed the Exchange about a credit rating upgrade",
+    "X Finance | Default in payment of interest on non-convertible debentures",
+    "X Finance | Delay in repayment: interest payment due on 1 December not made",
+    "X | Outcome of Board Meeting: approved financial results, buyback and grant of options under ESOP",
     "Canara Bank | Updates: raising of capital through Tier II bonds",
 ])
 def test_material_items_are_kept(title):

@@ -14,9 +14,10 @@ from pydantic import BaseModel, Field, ValidationError
 from efc import audit
 from efc.config import CONFIG_DIR
 from efc.desks.events import Event, load_events
-from efc.desks.masking import build_mapping, mask, unmask
+from efc.desks.masking import build_mapping, mask, unmask, unmask_symbol
 from efc.llm import LLMUnavailable, gateway, generate
 from efc.research.thesis import quarterly_measures
+from efc.views.checks import HALF_LIFE_DAYS
 from efc.views.schema import Source, View
 
 LOOKBACK = timedelta(days=30)
@@ -71,19 +72,38 @@ def _brief(con, events: list[Event], as_of: datetime) -> str:
     return json.dumps(out, ensure_ascii=False, indent=1)
 
 
-def _to_view(d: ViewDraft, by_id: dict[str, Event], members: set[str], **meta) -> View | None:
+def _used_urls(con, as_of: datetime) -> set[str]:
+    """Sources some AI view already relies on: one event supports one view, once."""
+    rows = con.execute("select sources from views where source_type = 'ai' and as_of <= ?", [as_of])
+    return {s["url"] for (raw,) in rows.fetchall() for s in json.loads(raw)}
+
+
+def _to_view(
+    d: ViewDraft,
+    by_id: dict[str, Event],
+    members: set[str],
+    used: set[str],
+    as_of: datetime,
+    **meta,
+) -> View | None:
     cited = [by_id[i] for i in dict.fromkeys(d.event_ids) if i in by_id]
+    fresh = [e for e in cited if e.sources[0] not in used]
     names = {*d.long, *d.short}
-    if not names <= members or not any(e.symbol in names for e in cited):
+    if not names <= members or not any(e.symbol in names for e in fresh):
         return None
+    # Evidence ages from the day it was published, not from the day a desk reads it.
+    age_days = (as_of - max(e.as_of for e in fresh)) / timedelta(days=1)
+    body = d.model_dump(exclude={"event_ids"})
+    body["confidence"] = d.confidence * 0.5 ** (age_days / HALF_LIFE_DAYS)
     try:
         return View(
-            **d.model_dump(exclude={"event_ids"}),
+            **body,
             sources=[
                 Source(url=e.sources[0], title=e.summary, quote=e.quote, published_at=e.as_of)
                 for e in cited
             ],
             source_type="ai",
+            as_of=as_of,
             **meta,
         )
     except ValidationError:
@@ -109,7 +129,11 @@ def analyst_views(
     brief, mapping = _brief(con, events, as_of), {}
     if mode == "backtest":
         feeds = yaml.safe_load((CONFIG_DIR / "feeds.yaml").read_text(encoding="utf-8"))
-        mapping = build_mapping(brief, names, feeds["aliases"])
+        hide = {
+            k: [*feeds["aliases"].get(k, []), *feeds["mask_aliases"].get(k, [])]
+            for k in {*feeds["aliases"], *feeds["mask_aliases"]}
+        }
+        mapping = build_mapping(brief, names, hide)
         brief = mask(brief, mapping)
     ask = [{"role": "user", "content": f"<brief>\n{brief}\n</brief>"}]
     info = {"sector": sector, "mode": mode, "events": len(events)}
@@ -120,18 +144,20 @@ def analyst_views(
         return []
     used = gateway.last_used()
     by_id, out = {e.id: e for e in events}, []
+    spent = _used_urls(con, as_of)
     for d in drafts.views:
         if mapping:
             d = d.model_copy(
                 update={
-                    "long": [unmask(x, mapping) for x in d.long],
-                    "short": [unmask(x, mapping) for x in d.short],
+                    "long": [unmask_symbol(x, mapping) for x in d.long],
+                    "short": [unmask_symbol(x, mapping) for x in d.short],
                     "rationale": unmask(d.rationale, mapping),
                 }
             )
-        v = _to_view(d, by_id, members, as_of=as_of, analyst=f"{sector} analyst", **used)
+        v = _to_view(d, by_id, members, spent, as_of, analyst=f"{sector} analyst", **used)
         if v:
             out.append(v)
+            spent |= {s.url for s in v.sources}
     counts = {"drafted": len(drafts.views), "kept": len(out)}
     audit.log(con, "analyst", as_of.date(), info, counts, "ok")
     return out

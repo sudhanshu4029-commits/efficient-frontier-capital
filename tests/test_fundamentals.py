@@ -83,12 +83,12 @@ def test_unbalanced_sheet_is_refused(root):
 def test_as_of_is_the_filing_date(root):
     q = CsvExportSource(root).quarterly("TOYCO")
     d = q.drop_duplicates("period_end").set_index("period_end")["as_of"]
-    assert d[date(2025, 6, 30)] == datetime(2025, 7, 18)
+    assert d[date(2025, 6, 30)] == datetime(2025, 7, 18, 23, 59)
 
 
 def test_unknown_filing_date_uses_the_legal_deadline(root):
     a = CsvExportSource(root).annual("TOYCO").drop_duplicates("period_end").set_index("period_end")
-    assert a.loc[date(2024, 3, 31), "as_of"] == datetime(2024, 5, 30)  # 60 days, never the year end
+    assert a.loc[date(2024, 3, 31), "as_of"] == datetime(2024, 5, 30, 23, 59)  # 60 days, never the year end
 
 
 def test_ingest_is_idempotent(root, tmp_path):
@@ -108,7 +108,7 @@ def test_missing_export_says_what_to_do(tmp_path):
 def test_march_quarter_waits_sixty_days(root):
     (root / "filing_dates.csv").unlink()
     d = CsvExportSource(root).quarterly("TOYCO").drop_duplicates("period_end").set_index("period_end")["as_of"]
-    assert d[date(2025, 3, 31)] == datetime(2025, 5, 30) and d[date(2025, 6, 30)] == datetime(2025, 8, 14)
+    assert d[date(2025, 3, 31)] == datetime(2025, 5, 30, 23, 59) and d[date(2025, 6, 30)] == datetime(2025, 8, 14, 23, 59)
 
 
 def test_failed_ingest_keeps_the_old_rows(root, tmp_path, monkeypatch):
@@ -138,3 +138,10 @@ def test_blank_balance_sheet_cell_is_zero_and_still_checked(root):
     p.write_text(p.read_text().replace("Other Liabilities,300,320", "Other Liabilities,,320"))
     with pytest.raises(ValueError, match="2024-03-31"):
         CsvExportSource(root).annual("TOYCO")
+
+
+def test_missing_cash_is_not_read_as_zero(root):
+    p = root / "TOYCO.csv"
+    p.write_text(p.read_text().replace("Cash & Bank,60,80", "Cash & Bank,,80"))
+    w = _wide(CsvExportSource(root).annual("TOYCO"))
+    assert "net_debt" not in w.loc[date(2024, 3, 31)].dropna() and w.loc[date(2025, 3, 31), "net_debt"] == 10

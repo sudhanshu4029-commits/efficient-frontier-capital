@@ -83,7 +83,7 @@ class CsvExportSource:
         out = wide.rename_axis("period_end").reset_index().melt(
             "period_end", var_name="item", value_name="value_inr_cr").dropna()
         out["symbol"] = symbol
-        out["as_of"] = [datetime.combine(filed.get(p) or deadline(p), time())
+        out["as_of"] = [datetime.combine(filed.get(p) or deadline(p), time(23, 59))
                         for p in out["period_end"]]
         return out[COLS].reset_index(drop=True)
 
@@ -91,7 +91,8 @@ class CsvExportSource:
         sheet = self._sheet(symbol)
         # The export leaves a zero blank (no borrowings); the balance check below catches real gaps.
         w = pd.concat([self._section(sheet, "annual_pl"),
-                       self._section(sheet, "balance_sheet").fillna(0.0),
+                       self._section(sheet, "balance_sheet").pipe(
+                           lambda b: b.fillna(dict.fromkeys(b.columns.drop("cash"), 0.0))),
                        self._section(sheet, "cash_flow")], axis=1).sort_index()
         w["ebitda"] = w["pbt"] + w["interest"] + w["depreciation"] - w["other_income"]
         w["equity"] = w["share_capital"] + w["reserves"]

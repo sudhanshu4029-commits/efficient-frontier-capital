@@ -41,7 +41,7 @@ def stress(
         "where date between ? and ?",
         [a, b],
     ).fetchall()[0]
-    market = lv[1] / lv[0] - 1
+    market = lv[1] / lv[0] - 1 if lv[0] else float("nan")
     beta = (betas if betas is not None else pd.Series(dtype=float)).reindex(weights.index).fillna(1)
     moves = own.reindex(weights.index).fillna(beta * market)
     return float(weights @ moves)

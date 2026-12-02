@@ -92,3 +92,17 @@ def test_fifteen_percent_drawdown_needs_review(con, low, flag):
 
 def test_empty_book_is_none(con):
     assert monitor(con, "H", date(2020, 12, 31), {}) is None
+
+
+def test_risk_is_a_share_of_nav_not_of_the_invested_part(con):
+    last = _book(con, [1_000_000.0])  # 25 positions of about 40,000 each
+    full = monitor(con, "B", last, {"s": {"largest_sector": -0.2}})
+    con.execute("update nav set nav_inr = 2000000")
+    half = monitor(con, "B", last, {"s": {"largest_sector": -0.2}})
+    assert half.var_h == pytest.approx(full.var_h / 2, rel=0.01) and half.stress["s"] == pytest.approx(full.stress["s"] / 2, rel=0.01)
+
+
+def test_stress_without_index_history_is_nan_not_a_crash(con):
+    con.execute("delete from benchmark_daily where date < '2018-01-01'")
+    con.execute("delete from prices_daily where symbol = 'S00' and date < '2018-01-01'")
+    assert np.isnan(stress(pd.Series({"S00": 1.0}), con, "w", WINDOW))
