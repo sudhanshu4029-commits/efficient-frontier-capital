@@ -263,7 +263,7 @@ def load_assumptions(
     con, symbol: str, as_of: date | None = None, out_dir: Path = PRIVATE
 ) -> Assumptions:
     """The analyst's assumptions.yaml. If absent, write a starting point from up to five years of
-    history (medians; growth fading to 5%) for the analyst to edit. An existing file is never changed."""
+    history (medians, growth fading to 5%) for the analyst to edit. Existing files are kept."""
     as_of = as_of or date.today()
     f = out_dir / symbol / "assumptions.yaml"
     if not f.exists():

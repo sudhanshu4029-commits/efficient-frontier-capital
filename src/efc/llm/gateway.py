@@ -15,7 +15,7 @@ from efc.llm import cache, usage
 from efc.llm.base import LLMUnavailable, Provider
 
 log = logging.getLogger(__name__)
-_state: dict[str, Any] = {"con": None, "config": None, "providers": {}}
+_state: dict[str, Any] = {"con": None, "config": None, "providers": {}, "last": {}}
 
 
 def configure(con=None, config: dict | None = None, providers: dict | None = None,
@@ -30,6 +30,11 @@ def configure(con=None, config: dict | None = None, providers: dict | None = Non
         _state["config"] = config
     if providers is not None:
         _state["providers"].update(providers)
+
+
+def last_used() -> dict:
+    """provider, model_id and prompt_version behind the most recent answer (cached or not)."""
+    return dict(_state["last"])
 
 
 def has_connection() -> bool:
@@ -84,6 +89,7 @@ def _run(tier: str, system: str, messages: list[dict], schema: type[BaseModel] |
     chain, max_retries = _route(tier)
     errors: list[str] = []
     for pname, model in chain:
+        _state["last"] = {"provider": pname, "model_id": model, "prompt_version": pv}
         key = cache.cache_key(pname, model, system, messages, json_schema, pv)
         hit = cache.get(con, key) if use_cache else None
         if hit is not None and hit.strip():
