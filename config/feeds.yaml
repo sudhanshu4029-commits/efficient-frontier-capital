@@ -1,0 +1,15 @@
+# News headline feeds (headline and link only are kept) and the names papers use for companies.
+# Full company names are matched automatically; aliases are case-sensitive whole words.
+news:
+  et_stocks: https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms
+  mint_companies: https://www.livemint.com/rss/companies
+  bs_markets: https://www.business-standard.com/rss/markets-106.rss
+aliases:
+  TCS: [TCS]
+  INFY: [Infosys]
+  HCLTECH: [HCLTech, HCL Tech]
+  WIPRO: [Wipro]
+  HINDUNILVR: [HUL, Hindustan Unilever]
+  ITC: [ITC]
+  NESTLEIND: [Nestle India, Nestlé India]
+  BRITANNIA: [Britannia]
