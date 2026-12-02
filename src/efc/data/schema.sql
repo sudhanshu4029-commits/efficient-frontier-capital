@@ -32,3 +32,5 @@ CREATE TABLE IF NOT EXISTS pending_orders (book VARCHAR, decision_ts TIMESTAMP, 
 CREATE TABLE IF NOT EXISTS benchmark_daily (date DATE PRIMARY KEY, level DOUBLE, source VARCHAR, downloaded_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS corporate_actions (date DATE, symbol VARCHAR, dividend DOUBLE, split DOUBLE, downloaded_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS book_actions (book VARCHAR, ex_date DATE, symbol VARCHAR, applied_on DATE, as_of TIMESTAMP);
+CREATE TABLE IF NOT EXISTS fin_annual (symbol VARCHAR, fy INTEGER, item VARCHAR, value_inr_cr DOUBLE, as_of TIMESTAMP);
+CREATE TABLE IF NOT EXISTS fin_quarterly (symbol VARCHAR, quarter_end DATE, item VARCHAR, value_inr_cr DOUBLE, as_of TIMESTAMP);

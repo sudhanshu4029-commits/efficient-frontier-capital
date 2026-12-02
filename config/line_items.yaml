@@ -1,0 +1,23 @@
+# Vendor row names → canonical items (Rs crore). Layout: Screener.in "Export to Excel", Data Sheet.
+# `rows` are copied. A repeated row name (the two "Total" rows) uses the last one: total assets.
+sections:
+  annual_pl:
+    header: "PROFIT & LOSS"
+    rows: {Sales: revenue, Other Income: other_income, Depreciation: depreciation, Interest: interest,
+           Profit before tax: pbt, Tax: tax, Net profit: pat}
+  quarterly:
+    header: "Quarters"
+    rows: {Sales: revenue, Other Income: other_income, Depreciation: depreciation, Interest: interest,
+           Profit before tax: pbt, Tax: tax, Net profit: pat, Operating Profit: ebitda}
+  balance_sheet:
+    header: "BALANCE SHEET"
+    rows: {Equity Share Capital: share_capital, Reserves: reserves, Borrowings: borrowings,
+           Other Liabilities: other_liabilities, Total: total_assets, Net Block: net_block,
+           Capital Work in Progress: cwip, Investments: investments, Receivables: receivables,
+           Inventory: inventory, Cash & Bank: cash, No. of Equity Shares: shares_count}
+  cash_flow:
+    header: "CASH FLOW:"
+    rows: {Cash from Operating Activity: cfo, Cash from Investing Activity: cfi,
+           Cash from Financing Activity: cff}
+# Days after period end by which SEBI requires results; used as `as_of` when no filing date is given.
+filing_deadline_days: {annual: 60, quarterly: 45}

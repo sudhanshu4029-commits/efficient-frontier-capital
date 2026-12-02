@@ -166,3 +166,15 @@ def live_scheduler() -> None:
     from efc.live.scheduler import main
 
     main()
+
+
+@data_app.command("fundamentals")
+def data_fundamentals(symbols: list[str]) -> None:
+    """Load company exports from data/raw/fundamentals/<SYMBOL>.xlsx."""
+    from efc.config import get_settings
+    from efc.research.fundamentals import CsvExportSource, ingest
+
+    s = get_settings()
+    src = CsvExportSource(s.path(s.raw_dir) / "fundamentals")
+    for sym, n in ingest(_open_db(), src, symbols).items():
+        typer.echo(f"{sym}: {n} rows")

@@ -37,6 +37,7 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-02 | cost_rates (v2) | NSE transaction charge 0.00307%, DP ₹15.34 per scrip per sell; everything else as in `cost_rates` | Read on Zerodha's charges page on 2 Dec 2026. Replaces 0.00297% and ₹15.93: that row was based on search summaries, not on the pages themselves. NSE's own levy page timed out, so the exchange rate is confirmed by a broker's schedule only. |
 | 2026-12-02 | nse_daily_files | NSE bhavcopy and index-close files for the last 5 sessions fill missing Yahoo values and replace any that differ by > 0.5%; the index close always comes from NSE | On 2 Dec Yahoo lacked the 1 Dec close for 17 of 100 members. Where both have a price they agree. |
 | 2026-12-02 | unexplained_jump | A member's one-day move > 35% with no recorded split blocks B's decision until the split appears or the move is confirmed with `efc data review` | A bonus issue posted late would otherwise look like a 50% loss. |
+| 2026-12-02 | fundamentals_source | Per-company Excel export in the Screener.in layout, dropped into `data/raw/fundamentals/`; no paid vendor. Free fallback: exchange XBRL filings and annual reports | A paid source needs Sudhanshu's approval. Filing dates come from `filing_dates.csv`; without one, SEBI's deadline (60 days annual, 45 quarterly). Capex = change in net block and CWIP + depreciation. |
 
 ## Execution Guide p. 16 parameters (fixed 2026-12-02, before B's first live run)
 
@@ -60,9 +61,9 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | Liquidity cap | Position ≤ 5% of 20-day average traded value at notional NAV | settings |
 | Backtest rebalance frequency | Monthly (live: weekly) | rows above |
 | Bootstrap | Stationary block bootstrap, mean block 6 months, 5,000 draws, 90% interval | `bootstrap.py` |
-| Devil's advocate confidence cut | AI views: a counter-case rated strong halves Idzorek confidence; human views are never auto-cut (the counter-case is shown) | P3 |
-| View size cap | \|Q\| ≤ 8% per 3 months, pro-rata by horizon, never above 16% | P3 |
-| Confidence decay | Idzorek confidence halves every 30 days unless the view is refreshed | P3 |
+| Devil's advocate confidence cut | AI views: strong ×0.5, moderate ×0.75, weak ×1.0; human views are never auto-cut (the counter-case is shown) | P3, per build plan Part 2 |
+| View size cap | \|Q\| ≤ 8% per 3 months, scaled linearly by horizon / 3 | P3, per build plan Part 2 |
+| Confidence decay | Idzorek confidence × 0.5^(age in days / 30) unless the view is refreshed | P3 |
 | Transaction cost rates | Row `cost_rates` above (≈ 0.34% round trip on ₹1 lakh) | settings |
 | Notional NAV | ₹1,00,00,000 | settings |
 
