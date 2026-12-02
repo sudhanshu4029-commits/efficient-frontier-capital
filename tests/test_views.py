@@ -80,7 +80,7 @@ def test_active_views_filters(con):
 def test_to_viewspec_relative():
     spec = to_viewspec(_view(kind="relative", long=["INFY"], short=["WIPRO"], q=0.03, confidence=0.4))
     P, Q = views_to_pq([spec], ["TCS", "INFY", "WIPRO"])
-    assert P.tolist() == [[0, 1, -1]] and Q.tolist() == [0.03] and spec.confidence == 0.4
+    assert P.tolist() == [[0, 1, -1]] and Q.tolist() == [0.12] and spec.confidence == 0.4  # 3% over 3 months, annualised
 
 
 YAML = """
