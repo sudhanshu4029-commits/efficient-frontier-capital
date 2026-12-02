@@ -11,6 +11,10 @@ from efc.live.calendar import IST
 SourceType = Literal["human", "ai", "quant"]
 
 
+def new_id() -> str:
+    return f"v_{uuid.uuid4().hex[:12]}"
+
+
 class Source(BaseModel):
     url: str
     title: str
@@ -24,7 +28,7 @@ class Source(BaseModel):
 
 
 class View(BaseModel):
-    id: str = Field(default_factory=lambda: f"v_{uuid.uuid4().hex[:12]}")
+    id: str = Field(default_factory=new_id)
     kind: Literal["absolute", "relative"]
     long: list[str] = Field(min_length=1)
     short: list[str] = []

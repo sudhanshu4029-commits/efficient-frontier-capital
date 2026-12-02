@@ -30,7 +30,8 @@ services:
   scheduler:
     image: efc-app
     command: ["efc", "live", "scheduler"]
-    restart: unless-stopped
+    restart: always   # unless-stopped did not bring it back after Docker Desktop was quit (2 Dec 2026)
+    init: true
     environment:
       EFC_OLLAMA_URL: http://ollama:11434
     env_file:
