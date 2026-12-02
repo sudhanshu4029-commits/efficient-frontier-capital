@@ -58,6 +58,7 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-03 | ai_history_test | No backtest of the AI books (D, E) on past filings; they are judged on the live record from 31 Dec 2026 only. Sudhanshu's choice | The model may remember 2023–26 even with names hidden, so the live record is stronger evidence. Reading every filing would take roughly 110 million tokens (one day's measured use × 965 sessions), and a quick search found no free bulk source. |
 | 2026-12-03 | scorecard_details (v2) | Prices of every name in a view are kept after it leaves the index. A finished view with a name whose prices stop more than 10 days before the horizon ends is counted as `unscored`, not dropped or cut short. Until a total-return index is loaded, absolute views are measured against an index without dividends, which favours positive ones by roughly 0.3 points a quarter | P5 review, before any view was scored. |
 | 2026-12-03 | membership_latest | A name that joined at the newest review in the changes file but is missing from NSE's current list stops being a member, even without a row for its exit | P5 review. Today's list always decides who is a member today. |
+| 2026-12-03 | live_turnover (v2) | Same 30% one-way limit per calendar month, opened a quarter at a time: one quarter for each Monday so far, unused parts carried over within the month. If a week's slice can't meet the limits, the rest of the month's may be used before any limit is eased. Every book | In a 14-week replay book C used its whole month in the first decision and held in 9 of 14 weeks; an AI view in book E, which shares the momentum rule, would have waited behind it. Chosen for that reason, not for returns, and before any live decision. Proposed to Sudhanshu on 3 Dec; reversible until 31 Dec. |
 
 ## Execution Guide p. 16 parameters (fixed 2026-12-02, before B's first live run)
 
@@ -77,7 +78,7 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | Name count method | 20–30 long-only names: pre-screen, drop < 2%, re-solve with a per-name floor | README |
 | Beta band | 0.85–1.15 to the Nifty 100 | settings |
 | Tracking error target | ≤ 6% annualised, ex ante | settings |
-| Turnover cap | 30% one-way per calendar month (row `live_turnover` above) | settings |
+| Turnover cap | 30% one-way per calendar month (rows `live_turnover` above) | settings |
 | Liquidity cap | Position ≤ 5% of 20-day average traded value at notional NAV | settings |
 | Backtest rebalance frequency | Monthly (live: weekly) | rows above |
 | Bootstrap | Stationary block bootstrap, mean block 6 months, 5,000 draws, 90% interval | `bootstrap.py` |

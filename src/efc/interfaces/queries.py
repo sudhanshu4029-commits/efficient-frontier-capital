@@ -18,7 +18,10 @@ BOOK_NAMES = {
     "HE": "Everything",
 }
 
-NOTES = {"turnover_budget_used": "this month's 30% turnover is used up"}
+NOTES = {
+    "turnover_budget_used": "this month's 30% turnover is used up",
+    "turnover_week_used": "the turnover open so far this month is used up",
+}
 
 
 def last_date(con) -> date | None:

@@ -221,3 +221,47 @@ def test_scheduler_decides_nothing_before_go_live_and_at_once_after(con, tmp_pat
     assert made[-1] == (date(2027, 1, 4), ("B", "C", "H"))
     scheduler.decide(con, datetime(2026, 12, 31, 19, 15), morning=False, role="desks")
     assert made[-1][1] == ("E", "HE")
+
+
+@pytest.mark.parametrize("day,share", [((2027, 1, 1), 0.25), ((2027, 1, 4), 0.25), ((2027, 1, 12), 0.5), ((2027, 1, 18), 0.75),
+                                       ((2027, 1, 25), 1.0), ((2026, 11, 30), 1.0), ((2026, 12, 1), 0.25), ((2026, 12, 9), 0.25)])
+def test_a_quarter_of_the_months_turnover_opens_each_week(day, share):
+    assert jobs.month_share(date(*day)) == share
+
+
+def _budgets(monkeypatch, con, left, answers):
+    """Run one decision with `left` of the month's turnover; returns (result, budgets tried)."""
+    import pandas as pd
+
+    from efc.portfolio.optimiser import OptResult
+
+    tried, w = [], pd.Series({"S01": 1.0})
+    monkeypatch.setattr(jobs, "_current_weights", lambda *a: w)
+    monkeypatch.setattr(jobs, "turnover_left", lambda *a: left)
+
+    def target(con, as_of, w_prev, s):
+        tried.append(round(s.limits.max_turnover, 4))
+        return OptResult(w, "relaxed" if answers[len(tried) - 1] else "optimal", answers[len(tried) - 1]), None
+
+    monkeypatch.setattr(jobs, "b_target", target)
+    res, _, _ = jobs._decide(con, date(2027, 1, 8), datetime(2027, 1, 11, 9, 0), get_settings())
+    return res, tried
+
+
+def test_second_week_may_use_half_less_what_was_spent(con, monkeypatch):
+    res, tried = _budgets(monkeypatch, con, 0.25, [[]])  # 5% spent, 15% open
+    assert (res.status, tried) == ("optimal", [0.10])
+
+
+def test_week_used_up_holds_until_the_next(con, monkeypatch):
+    res, tried = _budgets(monkeypatch, con, 0.15, [])
+    assert (res.status, res.relaxations, tried) == ("held", ["turnover_week_used"], [])
+
+
+def test_too_small_a_slice_takes_the_rest_of_the_month_before_easing_limits(con, monkeypatch):
+    res, tried = _budgets(monkeypatch, con, 0.25, [["tracking_error"], []])
+    assert (res.status, tried) == ("optimal", [0.10, 0.25])
+    res, tried = _budgets(monkeypatch, con, 0.25, [["tracking_error"], ["tracking_error"]])
+    assert (res.status, res.relaxations) == ("held", ["turnover_budget_used"])
+    res, tried = _budgets(monkeypatch, con, 0.30, [["tracking_error"], ["tracking_error"]])
+    assert (res.status, tried) == ("relaxed", [0.15, 0.30])

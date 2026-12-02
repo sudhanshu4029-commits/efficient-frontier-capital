@@ -95,6 +95,14 @@ def turnover_left(con, on: date, settings, book: str = BOOK) -> float:
     return max(0.0, settings.limits.max_turnover - float(used))
 
 
+def month_share(on: date) -> float:
+    """How much of the month's turnover is open by now: a quarter for each Monday so far (at least
+    one), so the first decision can't use it all and leave later views waiting."""
+    monday = on.day - on.weekday()
+    weeks = (monday - 1) // 7 + 1 if monday >= 1 else 1
+    return min(weeks, 4) / 4
+
+
 def _existing(con, run_ts: datetime, as_of: date, book: str = BOOK) -> JobResult | None:
     """A decision already made this ISO week or from this close, or one still waiting to fill."""
     rows = con.execute("select decision_ts, as_of, status from pending_orders where book = ? "
@@ -120,16 +128,25 @@ def _set_aside_orphan(con, snap_dir: Path, run_ts: datetime, book: str) -> None:
 def _decide(con, as_of: date, run_ts: datetime, s, book: str = BOOK):
     """(result, inputs, views used). Book B uses no views."""
     w_prev = _current_weights(con, s, as_of, book)
+    cap = s.limits.max_turnover
     left = turnover_left(con, run_ts.date(), s, book)
-    if w_prev is not None and left < MIN_TURNOVER_BUDGET:
-        return OptResult(w_prev, "held", ["turnover_budget_used"]), None, []
-    lim = s.limits.model_copy(update={"max_turnover": left})
-    used = s.model_copy(update={"limits": lim})
-    if book == BOOK:
-        (res, x), views = b_target(con, as_of, w_prev, used), []
-    else:
-        res, x, views = book_target(con, book, as_of, run_ts, w_prev, used)
-    if w_prev is not None and res.relaxations and left < s.limits.max_turnover:
+    week = left - cap * (1 - month_share(run_ts.date()))
+    budgets = [left]
+    if w_prev is not None:
+        if left < MIN_TURNOVER_BUDGET:
+            return OptResult(w_prev, "held", ["turnover_budget_used"]), None, []
+        if week < MIN_TURNOVER_BUDGET:
+            return OptResult(w_prev, "held", ["turnover_week_used"]), None, []
+        budgets = [week, left] if week < left else [left]
+    for b in budgets:  # if the week's slice can't meet the limits, the rest of the month may
+        used = s.model_copy(update={"limits": s.limits.model_copy(update={"max_turnover": b})})
+        if book == BOOK:
+            (res, x), views = b_target(con, as_of, w_prev, used), []
+        else:
+            res, x, views = book_target(con, book, as_of, run_ts, w_prev, used)
+        if not res.relaxations:
+            break
+    if w_prev is not None and res.relaxations and left < cap:
         # What is left of the month's turnover is why it is infeasible: wait, don't drop limits.
         return OptResult(w_prev, "held", ["turnover_budget_used"]), None, []
     return res, x, views

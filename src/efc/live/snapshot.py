@@ -21,7 +21,7 @@ def params_hash(settings=None) -> str:
             "cash_buffer": s.cash_buffer, "lambda_floor": strategy_b.LAMBDA_FLOOR,
             "prescreen": optimiser.PRESCREEN, "relax_order": optimiser.RELAX_ORDER,
             "covariance": "ledoit_wolf_unbalanced_v2", "month_flag": 0.50, "daily_flag": 0.35,
-            "turnover": "calendar_month_budget", "min_coverage": MIN_COVERAGE}
+            "turnover": "calendar_month_budget_quarter_a_week", "min_coverage": MIN_COVERAGE}
     return hashlib.sha256(json.dumps(blob, sort_keys=True).encode()).hexdigest()
 
 
