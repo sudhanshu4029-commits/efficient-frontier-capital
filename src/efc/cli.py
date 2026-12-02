@@ -233,3 +233,14 @@ def view_add(file: str = typer.Option(..., help="YAML file with the view")) -> N
     from efc.views.store import add_human_view
 
     typer.echo(add_human_view(_open_db(), Path(file)))
+
+
+@research_app.command("check")
+def research_check() -> None:
+    """Check every thesis: kill criteria, KPI misses and catalysts due within a week."""
+    from datetime import date
+
+    from efc.research.thesis import run_thesis_checks
+
+    for a in run_thesis_checks(_open_db(), date.today()):
+        typer.echo(f"{a.symbol} {a.kind}: {a.detail}")

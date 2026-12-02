@@ -1,7 +1,7 @@
 """Investment theses (private YAML files) and the checks that watch them."""
 
 import operator
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -143,3 +143,27 @@ def _check(con, t: Thesis, as_of: date) -> list[Alert]:
 def check_theses(con, as_of: date, root: Path = PRIVATE) -> list[Alert]:
     files = sorted(Path(root).glob("*/thesis.yaml"))
     return [a for f in files for a in _check(con, load_thesis(f.parent.name, root), as_of)]
+
+
+def run_thesis_checks(con, as_of: date, root: Path = PRIVATE) -> list[Alert]:
+    """Record new alerts. A kill alert marks the symbol's active human views for review; the views
+    themselves never change."""
+    from efc.views.store import active_views
+
+    found = check_theses(con, as_of, root)
+    now = datetime.combine(as_of, time.max)
+    for a in found:
+        seen = con.execute(
+            "select 1 from alerts where symbol = ? and kind = ? and detail = ?",
+            [a.symbol, a.kind, a.detail],
+        ).fetchall()
+        if not seen:
+            con.execute(
+                "insert into alerts values (?, ?, ?, ?, ?)",
+                [as_of, a.symbol, a.kind, a.detail, datetime.now()],
+            )
+        if a.kind == "kill":
+            for v in active_views(con, now, {"human"}):
+                if a.symbol in (*v.long, *v.short):
+                    con.execute("update views set needs_review = true where id = ?", [v.id])
+    return found

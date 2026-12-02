@@ -78,3 +78,33 @@ def test_coverage_template_loads():
     cov = load_coverage()
     assert {"TCS", "INFY", "HCLTECH", "WIPRO"} <= set(cov["IT"])
     assert {"HINDUNILVR", "ITC", "NESTLEIND", "BRITANNIA"} <= set(cov["FMCG"])
+
+
+def test_kill_alert_flags_the_human_view_but_changes_nothing(con, tmp_path):
+    from efc.research.thesis import run_thesis_checks
+    from efc.views.schema import Source, View
+    from efc.views.store import get_view, save_view
+
+    entered = datetime(2025, 9, 20)
+    src = Source(url="u", title="t", quote="q", published_at=datetime(2025, 9, 1))
+    kw = dict(kind="absolute", long=["TOYCO"], q=0.02, confidence=0.6, p_hit=0.6, rationale="r", sources=[src], as_of=entered)
+    human = save_view(con, View(**kw, source_type="human", analyst="S"))
+    ai = save_view(con, View(**kw, source_type="ai", analyst="desk"))
+    other = save_view(con, View(**(kw | {"long": ["OTHER"]}), source_type="human", analyst="S"))
+    before = get_view(con, human)
+    save_thesis(_thesis(kill_criteria=[KILL]), tmp_path)
+    for _ in range(2):  # a second run must not repeat the alert
+        alerts = run_thesis_checks(con, date(2025, 11, 1), tmp_path)
+    assert [a.kind for a in alerts] == ["kill"]
+    flags = dict(con.execute("select id, needs_review from views").fetchall())
+    assert flags == {human: True, ai: False, other: False}
+    assert get_view(con, human) == before
+    assert con.execute("select symbol, kind from alerts").fetchall() == [("TOYCO", "kill")]
+
+
+def test_other_alerts_do_not_flag_views(con, tmp_path):
+    from efc.research.thesis import run_thesis_checks
+
+    save_thesis(_thesis(catalysts=[Catalyst(date=date(2025, 8, 6), description="Q1")]), tmp_path)
+    run_thesis_checks(con, date(2025, 8, 1), tmp_path)
+    assert con.execute("select kind from alerts").fetchall() == [("catalyst_due",)]
