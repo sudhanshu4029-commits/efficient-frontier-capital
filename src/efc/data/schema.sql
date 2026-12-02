@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS momentum (as_of DATE, symbol VARCHAR, mom_12_1 DOUBLE
 CREATE TABLE IF NOT EXISTS covariance (as_of DATE, method VARCHAR, sym_i VARCHAR, sym_j VARCHAR, cov DOUBLE);
 CREATE TABLE IF NOT EXISTS market_weights (as_of DATE, symbol VARCHAR, weight DOUBLE, method VARCHAR);
 CREATE TABLE IF NOT EXISTS equilibrium (as_of DATE, symbol VARCHAR, pi DOUBLE, lam DOUBLE);
-CREATE TABLE IF NOT EXISTS views (view_id VARCHAR PRIMARY KEY, as_of TIMESTAMP, created_at TIMESTAMP, source_type VARCHAR, desk VARCHAR, kind VARCHAR, long_syms VARCHAR[], short_syms VARCHAR[], q DOUBLE, confidence DOUBLE, p_hit DOUBLE, horizon_months INTEGER, source_url VARCHAR, quote VARCHAR, model_id VARCHAR, provider VARCHAR, prompt_version VARCHAR, status VARCHAR);
+CREATE TABLE IF NOT EXISTS views (id VARCHAR PRIMARY KEY, kind VARCHAR, long VARCHAR[], short VARCHAR[], q DOUBLE, horizon_months INTEGER, confidence DOUBLE, p_hit DOUBLE, rationale VARCHAR, sources JSON, as_of TIMESTAMP, source_type VARCHAR, analyst VARCHAR, model_id VARCHAR, provider VARCHAR, prompt_version VARCHAR, status VARCHAR, supersedes VARCHAR, needs_review BOOLEAN, created_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS decisions (decided_on DATE, key VARCHAR, value VARCHAR, note VARCHAR, as_of TIMESTAMP);
 CREATE TABLE IF NOT EXISTS weights (book VARCHAR, decision_ts TIMESTAMP, symbol VARCHAR, weight DOUBLE, status VARCHAR, as_of TIMESTAMP);
 CREATE TABLE IF NOT EXISTS orders (book VARCHAR, order_id VARCHAR, decision_ts TIMESTAMP, symbol VARCHAR, side VARCHAR, qty BIGINT, as_of TIMESTAMP);

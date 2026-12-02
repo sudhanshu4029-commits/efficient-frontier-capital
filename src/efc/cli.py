@@ -219,3 +219,17 @@ def report_signoff(path: str, by: str = typer.Option("Sudhanshu")) -> None:
 
     signoff(Path(path), by)
     typer.echo(f"signed off by {by}")
+
+
+view_app = typer.Typer(no_args_is_help=True)
+app.add_typer(view_app, name="view")
+
+
+@view_app.command("add")
+def view_add(file: str = typer.Option(..., help="YAML file with the view")) -> None:
+    """Enter one of your own views. Its timestamp is locked to now."""
+    from pathlib import Path
+
+    from efc.views.store import add_human_view
+
+    typer.echo(add_human_view(_open_db(), Path(file)))
