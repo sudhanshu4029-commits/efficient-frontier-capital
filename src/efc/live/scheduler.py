@@ -8,7 +8,8 @@ core (no model needed, so nothing about a model can stop it)
 - 19:00 on the first trading day of the month: factsheets
 
 desks (needs the Claude login)
-- every two hours 09:30–17:00 and 20:00: filings and news, labelled by a small Claude model
+- every two hours 09:30–17:00, 20:00 and 23:30 (the exchanges' feeds start afresh at midnight, and
+  many results come out in the evening): filings and news, labelled by a small Claude model
 - 08:00, if books E and HE have not decided this week: analysts and devil's advocate, one model call
   at a time with the database free in between, and nothing from 08:45 to 09:20
 - 09:02: books E and HE from the stored views, then the committee memo
@@ -224,7 +225,7 @@ def jobs_for(role: str) -> list[tuple[str, str, object]]:
             *[("committee", t, lambda: committee("core")) for t in ("09:00", "09:06", "09:11")],
             ("monthly", "19:00", monthly),
         ]
-    intake_times = ("09:30", "11:00", "13:00", "15:00", "17:00", "20:00")
+    intake_times = ("09:30", "11:00", "13:00", "15:00", "17:00", "20:00", "23:30")
     return [
         ("prepare", "08:00", prepare),
         ("committee", "09:02", lambda: committee("desks")),

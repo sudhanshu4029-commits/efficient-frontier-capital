@@ -54,7 +54,7 @@ def test_jobs_are_on_the_planned_times():
 
     core, desks = at("core"), at("desks")
     assert {("refresh", "18:30"), ("refresh", "07:45"), ("committee", "09:00"), ("monthly", "19:00")} <= core
-    assert {("intake", f"{h:02d}:00") for h in (11, 13, 15, 17)} <= desks and ("committee", "09:02") in desks
+    assert {("intake", f"{h:02d}:00") for h in (11, 13, 15, 17)} | {("intake", "23:30")} <= desks and ("committee", "09:02") in desks
     assert ("prepare", "08:00") in desks
 
 

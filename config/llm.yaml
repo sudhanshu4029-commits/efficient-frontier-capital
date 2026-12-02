@@ -1,7 +1,7 @@
 # Which model each desk uses. Change one line to switch a desk.
 # EFC_LLM_PROVIDER=<provider> forces every tier to that provider's default_model.
 prompt_version: "v1"
-monthly_token_budget: 2000000     # alert at 80%
+monthly_token_budget: 4000000     # alert at 80%; one day's filings took about 113,000 tokens
 # All through the Claude plan (Claude Code login, no API key). Chosen by Sudhanshu on 3 Dec 2026 for
 # quality. If the plan's limit is reached, filings wait in the queue and the AI books use the views
 # they already have: no desk falls back to the local model, whose judgement was poor in rehearsal.
