@@ -1,0 +1,5 @@
+# Stress scenarios. Windows replay each holding's actual return on today's weights.
+gfc_2008:   {start: 2008-09-01, end: 2009-02-27}
+taper_2013: {start: 2013-05-22, end: 2013-08-28}
+covid_2020: {start: 2020-02-20, end: 2020-03-23}
+sector_shock: {largest_sector: -0.20}
