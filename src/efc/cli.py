@@ -284,8 +284,9 @@ def backtest_ablation() -> None:
 
 
 @app.command("app")
-def run_app(port: int = 8501, browser: bool = True) -> None:
-    """Open the fund's app in the browser (this PC only)."""
+def run_app(port: int = 8501, browser: bool = True, showcase: bool = False) -> None:
+    """Open the fund's app in the browser (this PC only). --showcase hides names and recent data."""
+    import os
     import subprocess
     import sys
     import threading
@@ -294,6 +295,8 @@ def run_app(port: int = 8501, browser: bool = True) -> None:
     from efc.config import ROOT
     from efc.interfaces import store
 
+    if showcase:
+        os.environ["EFC_SHOWCASE"] = "1"
     home = str(store.HOME)
     opts = ["--server.address", "localhost", "--server.port", str(port)]
     opts += ["--server.headless", "true"]  # skips Streamlit's own prompts
@@ -301,6 +304,24 @@ def run_app(port: int = 8501, browser: bool = True) -> None:
     if browser:
         threading.Timer(4, webbrowser.open, [f"http://localhost:{port}"]).start()
     subprocess.run([sys.executable, "-m", "streamlit", "run", home, *opts], cwd=ROOT, check=False)
+
+
+showcase_app = typer.Typer(no_args_is_help=True)
+app.add_typer(showcase_app, name="showcase")
+
+
+@showcase_app.callback()
+def _showcase() -> None:
+    """Material that can be shown to others."""
+
+
+@showcase_app.command("export")
+def showcase_export() -> None:
+    """Write masked, delayed charts to exports/linkedin/."""
+    from efc.interfaces import showcase
+
+    for p in showcase.export(paths=showcase.saved_paths()):
+        typer.echo(p)
 
 
 eval_app = typer.Typer(no_args_is_help=True)

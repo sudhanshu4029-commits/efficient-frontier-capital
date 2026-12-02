@@ -29,6 +29,7 @@ WINDOWS = {
 }
 VARIANTS = ROOT / "docs" / "variants.csv"
 OUT = ROOT / "backtests"
+PATHS = ROOT / "data" / "backtests" / "paths.csv"  # monthly NAVs, for the charts; not committed
 
 
 class LeakageError(AssertionError):
@@ -154,7 +155,7 @@ def leakage_audit(con, out_dir: Path = OUT, backtest_views: list[dict] | None = 
     return p
 
 
-def run_all(db: Path, out_dir: Path = OUT, windows=None) -> list[Path]:
+def run_all(db: Path, out_dir: Path = OUT, windows=None, paths: Path = PATHS) -> list[Path]:
     """The whole comparison, on a copy of the database so the live one is never held or changed."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         copy = Path(tmp) / "copy.duckdb"
@@ -164,6 +165,9 @@ def run_all(db: Path, out_dir: Path = OUT, windows=None) -> list[Path]:
         try:
             df = run_ablation(con, windows)
             used = df.attrs.pop("views")
+            paths.parent.mkdir(parents=True, exist_ok=True)
+            keep = ["window", "book", "month_end", "nav_net"]
+            df[keep].to_csv(paths, index=False, lineterminator="\n")
             factors = con.execute("select * from factors").df()
             return [
                 ablation_table(df, out_dir),

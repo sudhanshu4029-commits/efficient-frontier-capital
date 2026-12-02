@@ -31,6 +31,7 @@ dependencies = [
     "feedparser>=6.0.14",
     "pypdf>=7.2.0",
     "streamlit>=1.68.0",
+    "kaleido>=1.5.2",
 ]
 
 [project.scripts]

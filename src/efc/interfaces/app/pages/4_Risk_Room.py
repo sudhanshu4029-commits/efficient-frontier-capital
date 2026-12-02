@@ -5,7 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from efc.config import get_settings
-from efc.interfaces import queries, ui
+from efc.interfaces import charts, queries, showcase, ui
 from efc.risk.monitor import monitor
 
 con = ui.page(
@@ -34,8 +34,11 @@ else:
         c[1].metric("Bad month, 1 in 20 (normal)", f"{r.var_p:.1%}")
         c[2].metric("Below its peak", f"{r.drawdown:.1%}")
         c[3].metric("Five largest", f"{sum(r.top5.values()):.0%}")
-        if r.breaches:
-            st.warning("Flags: " + "; ".join(r.breaches))
+        flags = r.breaches
+        if showcase.enabled():  # OTHER is several small sectors together: no limit applies to it
+            flags = [b for b in flags if not b.startswith("max_sector OTHER")]
+        if flags:
+            st.warning("Flags: " + "; ".join(flags))
         else:
             st.markdown("No limit is breached.")
 
@@ -43,21 +46,7 @@ else:
         with left:
             st.subheader("Sector weights")
             s = sorted(r.sector_weights.items(), key=lambda x: x[1])
-            fig = go.Figure(
-                go.Bar(
-                    x=[v * 100 for _, v in s],
-                    y=[k for k, _ in s],
-                    orientation="h",
-                    marker_color=ui.BLUE,
-                    hovertemplate="%{y}: %{x:.1f}%<extra></extra>",
-                )
-            )
-            fig.add_vline(
-                x=lim.max_sector * 100,
-                line=dict(color=ui.INK, dash="dot", width=1),
-                annotation=dict(text="limit", yref="paper", y=1.06, showarrow=False),
-            )
-            fig.update_layout(xaxis_title="% of the stocks held")
+            fig = charts.sector_bars(r.sector_weights, lim.max_sector)
             ui.chart(fig, pd.DataFrame(s[::-1], columns=["sector", "weight"]))
         with right:
             st.subheader("Stress tests")

@@ -1,11 +1,10 @@
 """NAV of every book against the index, what they hold, and the backtest."""
 
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
 from efc.backtest.ablation import OUT
-from efc.interfaces import queries, ui
+from efc.interfaces import charts, queries, ui
 
 con = ui.page("Fund", "Every book starts with the same paper money on the same day.")
 
@@ -14,13 +13,7 @@ st.subheader("Live record")
 if nav.empty:
     ui.empty("No book has traded yet. The first decisions are due on the evening of 31 Dec 2026.")
 else:
-    fig = go.Figure()
-    marks = "lines+markers" if len(nav) < 10 else "lines"
-    for b in nav.columns:
-        line = dict(color=ui.BOOK_COLOURS[b], width=2, dash="dot" if b == "A" else "solid")
-        label = f"{b} · {queries.BOOK_NAMES[b]}"
-        fig.add_trace(go.Scatter(x=nav.index, y=nav[b], name=label, mode=marks, line=line))
-    fig.update_layout(hovermode="x unified", yaxis_title="100 = start, after costs")
+    fig = charts.book_lines(nav, "100 = start, after costs")
     ui.chart(fig, nav.round(2))
     s = queries.since_start(nav)
     out = pd.DataFrame(

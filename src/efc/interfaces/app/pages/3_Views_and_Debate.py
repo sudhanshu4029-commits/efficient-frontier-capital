@@ -30,5 +30,6 @@ else:
                 f"chance of being right {r.p_hit:.0%}."
             )
             for s in r.sources:
-                st.markdown(f"> {s['quote']}\n\n[{s['title']}]({s['url']})")
+                if s["url"]:
+                    st.markdown(f"> {s['quote']}\n\n[{s['title']}]({s['url']})")
             st.markdown(f"**Against it.** {r.counter_case or 'No challenge on file.'}")

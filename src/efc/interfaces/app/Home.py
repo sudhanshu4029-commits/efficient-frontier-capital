@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from efc.config import get_settings
-from efc.interfaces import queries, ui
+from efc.interfaces import queries, showcase, ui
 from efc.live.calendar import now_ist
 
 con = ui.page(
@@ -21,8 +21,8 @@ if books:
     first = con.execute("select min(date) from nav").fetchall()[0][0]
     cols[0].metric("First fill", f"{first:%d %b}")
 else:
-    days = max(0, (start.date() - now_ist().date()).days)
-    cols[0].metric(f"Goes live in {days} days", f"{start:%d %b}")
+    days = (start.date() - now_ist().date()).days
+    cols[0].metric(f"Goes live in {days} days" if days > 0 else "Live since", f"{start:%d %b}")
 cols[1].metric("Prices to", f"{data_to:%d %b}" if data_to else "none")
 read = con.execute("select count(*) from events").fetchall()[0][0]
 cols[2].metric("Filings labelled", f"{read:,}")
@@ -32,7 +32,7 @@ cols[3].metric("Views on file", f"{n:,}")
 st.subheader("The books")
 last = queries.committee(con)
 latest = last.drop_duplicates("book").set_index("book") if len(last) else None
-rows = []
+rows, none = [], "not shown yet" if showcase.enabled() else "none yet"
 for b, name in queries.BOOK_NAMES.items():
     if b == "A":
         continue
@@ -41,7 +41,7 @@ for b, name in queries.BOOK_NAMES.items():
         {
             "Book": b,
             "What drives it": name,
-            "Last decision": str(latest.loc[b, "date"]) if seen else "none yet",
+            "Last decision": str(latest.loc[b, "date"]) if seen else none,
             "Outcome": latest.loc[b, "outcome"] if seen else "",
         }
     )

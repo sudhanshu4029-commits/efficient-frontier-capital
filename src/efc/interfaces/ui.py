@@ -7,19 +7,10 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from efc import DISCLAIMER
-from efc.interfaces import store
+from efc.interfaces import charts, showcase, store
+from efc.interfaces.charts import BLUE, BOOK_COLOURS, INK, ORANGE
 
-# Colour follows the book, never its rank. The index is ink, not a colour.
-INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
-BLUE, ORANGE = "#257de0", "#f47230"
-BOOK_COLOURS = {
-    "A": INK,
-    "B": BLUE,
-    "C": ORANGE,
-    "E": "#00b894",
-    "H": "#f2a600",
-    "HE": "#ee7fac",
-}
+__all__ = ["BLUE", "BOOK_COLOURS", "INK", "ORANGE", "chart", "empty", "page", "table"]
 
 
 @st.cache_resource(max_entries=1)
@@ -32,6 +23,8 @@ def page(title: str, lead: str = ""):
     st.set_page_config(page_title=f"{title} · Efficient Frontier Capital", layout="wide")
     st.title(title)
     st.caption(DISCLAIMER)
+    if showcase.enabled():
+        st.warning(showcase.BANNER)
     if lead:
         st.markdown(lead)
     again = st.sidebar.button("Reload data", help="Take a new copy of the database")
@@ -46,16 +39,8 @@ def chart(fig: go.Figure, data: pd.DataFrame | None = None, height: int = 380) -
     fig.update_layout(
         height=height,
         margin=dict(l=64, r=16, t=40, b=56),
-        paper_bgcolor="#ffffff",
-        plot_bgcolor="#ffffff",
-        font=dict(color=INK, size=13, family="Source Sans, Segoe UI, sans-serif"),
-        legend=dict(orientation="h", y=1.08, x=0, title=None),
-        bargap=0.35,
-        bargroupgap=0.08,
     )
-    look = dict(gridcolor=GRID, zerolinecolor=GRID, linecolor=GRID, automargin=True)
-    fig.update_xaxes(**look)
-    fig.update_yaxes(**look)
+    charts.style(fig)
     st.plotly_chart(fig, theme=None, config={"displaylogo": False})
     if data is not None:
         with st.expander("Numbers"):
@@ -68,4 +53,4 @@ def table(df: pd.DataFrame, formats: dict[str, str] | None = None) -> None:
 
 
 def empty(text: str) -> None:
-    st.info(text)
+    st.info("Nothing here is old enough to show yet." if showcase.enabled() else text)

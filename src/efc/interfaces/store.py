@@ -10,6 +10,7 @@ import duckdb
 
 from efc.config import get_settings
 from efc.db import connect, write_lock
+from efc.interfaces import showcase
 from efc.views.store import enter_human_view
 
 HOME = Path(__file__).parent / "app" / "Home.py"
@@ -26,7 +27,13 @@ def _copies(folder: Path) -> list[Path]:
 
 
 def current(refresh: bool = False) -> tuple[Path, str]:
-    """(database to read, note for the reader). EFC_APP_DB names a file to use as it is."""
+    """(database the pages read, note for the reader): the masked copy in showcase mode."""
+    path, note = source(refresh)
+    return (showcase.masked(path), note) if showcase.enabled() else (path, note)
+
+
+def source(refresh: bool = False) -> tuple[Path, str]:
+    """The real copy. EFC_APP_DB names a file to use as it is."""
     if os.environ.get("EFC_APP_DB"):
         return Path(os.environ["EFC_APP_DB"]), ""
     live = _live()
@@ -62,6 +69,8 @@ def open_read_only(path: Path) -> duckdb.DuckDBPyConnection:
 
 
 def save_human_view(raw: dict) -> str:
+    if showcase.enabled():
+        raise ValueError("no view can be saved in showcase mode")
     live = _live()
     with write_lock(live, wait_s=60):
         con = connect(live)

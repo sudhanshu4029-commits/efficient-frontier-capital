@@ -5,7 +5,7 @@ from datetime import datetime, time
 import streamlit as st
 
 from efc.config import ROOT
-from efc.interfaces import queries, store, ui
+from efc.interfaces import queries, showcase, store, ui
 from efc.live.calendar import now_ist
 from efc.research.thesis import PRIVATE, load_coverage, load_thesis
 
@@ -13,6 +13,14 @@ con = ui.page("Research", "The companies I cover, and where my views enter the f
 
 st.subheader("Coverage")
 cov = load_coverage()
+if showcase.enabled():
+    # Revenue or a file name would give a company away, so only the sectors are shown.
+    st.markdown("\n".join(f"- {k}: {len(v)} companies" for k, v in cov.items()))
+    st.markdown(
+        "For each: an Excel model built from reported accounts, reverse DCF, peers, a thesis with "
+        "kill criteria, and a tracker that checks every quarterly result against it."
+    )
+    st.stop()
 t = queries.coverage_table(con, cov)
 t["ebitda_margin"] = t["ebitda_margin"] * 100
 t.columns = [

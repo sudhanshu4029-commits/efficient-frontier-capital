@@ -2,6 +2,7 @@
 data
 live
 reports
+exports
 .git
 .superpowers
 __pycache__

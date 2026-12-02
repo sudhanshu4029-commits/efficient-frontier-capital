@@ -104,6 +104,6 @@ def test_ablation_command_writes_everything_from_a_copy(con, tmp_path, monkeypat
     con.close()
     db = tmp_path / "a.duckdb"
     before = db.read_bytes()
-    paths = ablation.run_all(db, tmp_path / "out", WIN)
+    paths = ablation.run_all(db, tmp_path / "out", WIN, tmp_path / "paths.csv")
     assert [p.name for p in paths] == ["ablation_table.csv", "factor_check.csv", "audit.md"] and all(p.exists() for p in paths)
     assert db.read_bytes() == before

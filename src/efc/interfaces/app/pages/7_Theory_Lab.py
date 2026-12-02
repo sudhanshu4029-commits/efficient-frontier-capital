@@ -6,14 +6,12 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from efc.config import get_settings
-from efc.interfaces import queries, ui
-from efc.portfolio.black_litterman import ViewSpec
+from efc.interfaces import charts, queries, ui
 from efc.portfolio.cal import cal_allocations
 from efc.portfolio.frontier import frontier
 from efc.portfolio.strategy_b import b_inputs
 from efc.portfolio.tangency import stats, tangency
 from efc.quant.scl import excess_panel, run_scl
-from efc.views.to_bl import book_mu
 
 con = ui.page("Theory lab", "The textbook charts, drawn from the same numbers the fund uses.")
 s = get_settings()
@@ -78,64 +76,17 @@ st.subheader("Does more beta pay? (security market line)")
 avg = wide[names].mean() * 1200
 beta = sc.loc[names, "beta"]
 prem = float(mkt.mean() * 1200)
-fig = go.Figure(
-    go.Scatter(
-        x=beta,
-        y=avg,
-        mode="markers",
-        name="Stocks",
-        text=names,
-        marker=dict(color=ui.BLUE, size=9, line=dict(color="#ffffff", width=1)),
-        hovertemplate="%{text}: beta %{x:.2f}, %{y:.1f}% a year<extra></extra>",
-    )
-)
-g = np.array([0, float(beta.max()) * 1.05])
-fig.add_trace(
-    go.Scatter(x=g, y=g * prem, mode="lines", name="CAPM", line=dict(color=ui.INK, width=2))
-)
-fig.update_layout(xaxis_title="Beta", yaxis_title="Average return above cash, % a year")
+fig = charts.sml(beta, avg, prem)
 ui.chart(fig, pd.DataFrame({"beta": beta, "return": avg}).round(3))
+st.caption(
+    "These are today's index members. Rising is how many of them got in, so most sit above the "
+    "line."
+)
 
 st.subheader("The efficient frontier and the capital allocation line")
 f, tan = curve(day, x)
 bench = stats(x.w_mkt, x.mu, x.cov, 0.0)
-fig = go.Figure(
-    go.Scatter(
-        x=f["sigma"] * 100,
-        y=f["target"] * 100,
-        mode="lines",
-        name="Frontier within the limits",
-        line=dict(color=ui.BLUE, width=2),
-    )
-)
-end = float(f["sigma"].max()) * 100
-fig.add_trace(
-    go.Scatter(
-        x=[0, end],
-        y=[0, end * tan.sharpe],
-        mode="lines",
-        name="Capital allocation line",
-        line=dict(color=ui.INK, width=1, dash="dot"),
-    )
-)
-marks = (
-    ("Index weights", bench, ui.INK, "bottom right"),
-    ("Best Sharpe", tan, ui.ORANGE, "top left"),
-)
-for label, p, colour, spot in marks:
-    fig.add_trace(
-        go.Scatter(
-            x=[p.sigma * 100],
-            y=[p.exp_ret * 100],
-            mode="markers+text",
-            name=label,
-            text=[label],
-            textposition=spot,
-            marker=dict(color=colour, size=11),
-            showlegend=False,
-        )
-    )
-fig.update_layout(xaxis_title="Risk, % a year", yaxis_title="Expected return above cash, % a year")
+fig = charts.frontier_cal(f, tan, bench)
 ui.chart(fig)
 cal = cal_allocations(tan, 0.0, s.risk_aversion_clients)
 cal = pd.DataFrame(
@@ -159,15 +110,7 @@ a, b, c = st.columns(3)
 on = a.selectbox("View on", names, key="bl")
 q = b.slider("Extra return, % over 3 months", -8.0, 8.0, 4.0, 0.5)
 conf = c.slider("Confidence, %", 5, 100, 50, 5)
-post = book_mu(x.mu, x.cov, [ViewSpec("absolute", [on], [], q * 4 / 100, conf / 100)], s.tau)
-move = (post - x.mu).abs().sort_values(ascending=False).head(10).index
-d = pd.DataFrame({"before": x.mu[move] * 100, "after": post[move] * 100})
-fig = go.Figure(
-    [
-        go.Bar(x=d.index, y=d["before"], name="Before the view", marker_color=ui.BLUE),
-        go.Bar(x=d.index, y=d["after"], name="After the view", marker_color=ui.ORANGE),
-    ]
-)
-fig.update_layout(yaxis_title="Expected return above cash, % a year", barmode="group")
+d = charts.view_effect(x, on, q / 100, conf / 100, s.tau)
+fig = charts.before_after(d)
 ui.chart(fig, d.round(2))
 st.caption("The ten stocks that move most. Related stocks move too, through the covariances.")

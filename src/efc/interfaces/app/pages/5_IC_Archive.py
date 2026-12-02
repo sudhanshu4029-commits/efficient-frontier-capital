@@ -3,7 +3,7 @@
 import streamlit as st
 
 from efc.config import get_settings
-from efc.interfaces import queries, ui
+from efc.interfaces import queries, showcase, ui
 
 con = ui.page("Committee archive", "What each book decided, what was vetoed, and the memo.")
 
@@ -16,6 +16,8 @@ else:
 
 s = get_settings()
 memos = sorted((s.path(s.reports_dir) / "ic").glob("*.md"), reverse=True)
+if showcase.enabled():
+    memos = []  # they name stocks and quote views
 if memos:
     st.subheader("Memos")
     pick = st.selectbox("Meeting", memos, format_func=lambda p: p.stem)

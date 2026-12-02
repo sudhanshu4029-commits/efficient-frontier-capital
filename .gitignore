@@ -16,6 +16,7 @@ build/
 /research/private/
 /config/coverage.yaml
 /reports/
+/exports/
 excel/*.xlsx
 *.duckdb
 *.duckdb.wal
