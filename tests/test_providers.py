@@ -131,3 +131,23 @@ def test_model_timeouts_are_shorter_than_the_lock_wait():
 
     wait = signature(write_lock).parameters["wait_s"].default
     assert OllamaProvider("http://x").timeout < wait / 2 and ClaudeSDKProvider().timeout < wait / 2
+
+
+def test_claude_usage_counts_cached_prompt_tokens():
+    async def query_fn(prompt, options):
+        r = _result()
+        r.usage = {"input_tokens": 2, "cache_creation_input_tokens": 857, "cache_read_input_tokens": 100, "output_tokens": 4}
+        yield r
+
+    c = ClaudeSDKProvider(query_fn=query_fn).complete("m", "s", MSG, None)
+    assert (c.input_tokens, c.output_tokens) == (959, 4)
+
+
+def test_every_desk_runs_on_claude_and_never_falls_back_to_the_local_model():
+    import yaml
+
+    from efc.config import CONFIG_DIR
+
+    tiers = yaml.safe_load((CONFIG_DIR / "llm.yaml").read_text(encoding="utf-8"))["tiers"]
+    for t in tiers.values():
+        assert t["provider"] == "claude_sdk" and all(f.startswith("claude_sdk:") for f in t["fallback"])

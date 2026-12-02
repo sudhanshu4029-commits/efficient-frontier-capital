@@ -18,14 +18,6 @@ services:
       - ./live:/app/live
       - ./reports:/app/reports
       - ./research:/app/research
-      # Claude Pro plan login for the claude_sdk provider (read-only). Never auto-created:
-      # if the host is logged out, compose fails loudly instead of making a directory there.
-      - type: bind
-        source: ${USERPROFILE:-~}/.claude/.credentials.json
-        target: /root/.claude/.credentials.json
-        read_only: true
-        bind:
-          create_host_path: false
     networks: [efc-net]
   scheduler:
     image: efc-app
@@ -46,6 +38,7 @@ services:
     networks: [efc-net]
     profiles: [live]
   # AI desks. Separate from `scheduler`, so a missing Claude login or a slow model can't stop book B.
+  # They sign in with CLAUDE_CODE_OAUTH_TOKEN from .env (made by `claude setup-token`, no API key).
   desks:
     image: efc-app
     command: ["efc", "live", "scheduler", "--role", "desks"]
@@ -62,12 +55,6 @@ services:
       - ./live:/app/live
       - ./reports:/app/reports
       - ./research:/app/research
-      - type: bind
-        source: ${USERPROFILE:-~}/.claude/.credentials.json
-        target: /root/.claude/.credentials.json
-        read_only: true
-        bind:
-          create_host_path: false
     networks: [efc-net]
     profiles: [live]
 networks:

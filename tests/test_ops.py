@@ -222,3 +222,11 @@ def test_monthly_pack_counts_the_first_month(con, tmp_path, monkeypatch):
 
 def test_settings_name_the_start():
     assert get_settings().live_start == datetime(2026, 12, 31, 15, 30)
+
+
+def test_desks_say_so_when_there_is_no_claude_login(seen, monkeypatch, tmp_path):
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    assert scheduler.claude_login_ready() is False and "claude setup-token" in seen[0]
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "x")
+    assert scheduler.claude_login_ready() is True and len(seen) == 1

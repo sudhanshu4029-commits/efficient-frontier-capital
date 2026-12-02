@@ -22,7 +22,7 @@ Data layer, theory core, paper broker and live clock are built. Theory-only fund
 Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.15, tracking error ≤ 6%, turnover ≤ 30%/month, position ≤ 5% of 20-day traded value). Candidates are the top 40 by expected return plus the top 40 benchmark weights and current holdings. After a first solve, names under 2% are dropped (top 30 kept, topped up to 20), and the problem is solved again on that set. If the full limit set is infeasible, tracking error, then the beta band, then turnover are relaxed, each logged; if still infeasible, the previous weights are held.
 
 ## Running the live clock
-- `GIT_SHA=$(git rev-parse HEAD) docker compose build app`, then `docker compose --profile live up -d`. `scheduler` refreshes data each evening, decides books B, C and H once a week and fills at the next open. `desks` reads filings through the day and decides books E and HE; it needs the Claude login and the `ollama` container running.
+- `GIT_SHA=$(git rev-parse HEAD) docker compose build app`, then `docker compose --profile live up -d`. `scheduler` refreshes data each evening, decides books B, C and H once a week and fills at the next open. `desks` reads filings through the day and decides books E and HE; it signs in to the Claude plan with a token made by `claude setup-token` (see `.env.example`); there is no API key.
 - `uv run efc live rehearse` runs one full cycle for every book on a copy of the database.
 - The containers and the `efc` commands share a lock file (`data/efc.duckdb.lock`), so they never write the database at the same time.
 - `uv run efc live push-pending <track-record clone>` publishes new snapshot hashes. It reads files only, so the scheduler can stay up.

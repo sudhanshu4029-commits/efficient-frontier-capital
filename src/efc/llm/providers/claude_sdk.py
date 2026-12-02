@@ -55,5 +55,8 @@ class ClaudeSDKProvider:
             raise LLMUnavailable(f"claude_sdk error: {detail}", reason=REASON)
         u = result.usage or {}
         text = result.result if result.result is not None else "".join(texts)
-        return Completion(text, int(u.get("input_tokens", 0)), int(u.get("output_tokens", 0)),
+        # Most of a prompt is reported as cache writes or reads; all of it counts.
+        kinds = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        read = sum(int(u.get(k) or 0) for k in kinds)
+        return Completion(text, read, int(u.get("output_tokens", 0)),
                           model, self.name)

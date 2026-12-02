@@ -2,11 +2,14 @@
 # EFC_LLM_PROVIDER=<provider> forces every tier to that provider's default_model.
 prompt_version: "v1"
 monthly_token_budget: 2000000     # alert at 80%
+# All through the Claude plan (Claude Code login, no API key). Chosen by Sudhanshu on 3 Dec 2026 for
+# quality. If the plan's limit is reached, filings wait in the queue and the AI books use the views
+# they already have: no desk falls back to the local model, whose judgement was poor in rehearsal.
 tiers:
-  triage:   {provider: ollama,     model: "qwen3:4b",          fallback: [],                     max_retries: 2}
-  analyst:  {provider: claude_sdk, model: "claude-sonnet-5-5", fallback: ["ollama:qwen3:4b"],    max_retries: 2}
-  advocate: {provider: claude_sdk, model: "claude-sonnet-5-5", fallback: ["ollama:qwen3:4b"],    max_retries: 2}
-  writer:   {provider: claude_sdk, model: "claude-sonnet-5-5", fallback: [],                     max_retries: 2}
+  triage:   {provider: claude_sdk, model: "claude-haiku-5-5",  fallback: ["claude_sdk:claude-sonnet-5-5"], max_retries: 2}
+  analyst:  {provider: claude_sdk, model: "claude-opus-5-5",   fallback: ["claude_sdk:claude-sonnet-5-5"], max_retries: 2}
+  advocate: {provider: claude_sdk, model: "claude-opus-5-5",   fallback: ["claude_sdk:claude-sonnet-5-5"], max_retries: 2}
+  writer:   {provider: claude_sdk, model: "claude-opus-5-5",   fallback: ["claude_sdk:claude-sonnet-5-5"], max_retries: 2}
 providers:
   ollama:     {default_model: "qwen3:4b"}
   claude_sdk: {default_model: "claude-sonnet-5-5"}

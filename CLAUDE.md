@@ -28,7 +28,7 @@ A paper-traded Nifty 100 fund run like a real firm, built as Sudhanshu's equity-
 
 ## LLM layer
 - All model calls go through `efc.llm.generate(tier, …, schema=…)` / `generate_text`. Never import a provider SDK anywhere else.
-- Tiers in `config/llm.yaml`: `triage` → Ollama by default; `analyst`, `advocate`, `writer` → `claude_sdk` (Sudhanshu's **Claude Pro plan**, no API key). `claude_api` exists but is off unless `ANTHROPIC_API_KEY` is set.
+- Tiers in `config/llm.yaml`: all on `claude_sdk` (Sudhanshu's **Claude Pro plan**, no API key), his choice on 3 Dec 2026 for quality: `triage` → Haiku; `analyst`, `advocate`, `writer` → Opus, with Sonnet as fallback. No fallback to Ollama. Containers sign in with `CLAUDE_CODE_OAUTH_TOKEN`. `claude_api` exists but is off unless `ANTHROPIC_API_KEY` is set.
 - `EFC_LLM_PROVIDER=ollama` forces everything local. On `LLMUnavailable` (Pro limit, expired login, Ollama down) the cycle continues without AI views and logs it.
 - Cache is always on; bump `prompt_version` when a prompt changes.
 

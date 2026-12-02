@@ -7,8 +7,8 @@ core (no model needed, so nothing about a model can stop it)
   holiday, a PC that was off or stale data there is still exactly one, later that week
 - 19:00 on the first trading day of the month: factsheets
 
-desks (Claude login and Ollama)
-- every two hours 09:30–17:00 and 20:00: filings and news, labelled by the local model
+desks (needs the Claude login)
+- every two hours 09:30–17:00 and 20:00: filings and news, labelled by a small Claude model
 - 08:00, if books E and HE have not decided this week: analysts and devil's advocate, one model call
   at a time with the database free in between, and nothing from 08:45 to 09:20
 - 09:02: books E and HE from the stored views, then the committee memo
@@ -233,6 +233,19 @@ def jobs_for(role: str) -> list[tuple[str, str, object]]:
     ]
 
 
+def claude_login_ready() -> bool:
+    """Is there a Claude login in this container (or on this PC)? Says what to do if not."""
+    if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
+        return True
+    if (Path.home() / ".claude" / ".credentials.json").exists():
+        return True
+    alerts.send(
+        "The AI desks have no Claude login. Run `claude setup-token` on the PC and put the token "
+        "in .env as CLAUDE_CODE_OAUTH_TOKEN, then restart the desks container."
+    )
+    return False
+
+
 def guarded(name: str, job):
     """A failed job alerts and is retried at its next slot; it never stops the scheduler."""
 
@@ -265,6 +278,7 @@ def main(role: str = "core") -> None:
         guarded("refresh", refresh_and_settle)()
         guarded("committee", lambda: committee("core"))()
     else:
+        claude_login_ready()
         guarded("intake", take_in)()
         guarded("prepare", prepare)()
         guarded("committee", lambda: committee("desks"))()
