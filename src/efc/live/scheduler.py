@@ -1,5 +1,5 @@
-"""Scheduler (APScheduler, Asia/Kolkata). Runs in the long-lived app container, which is the only
-writer of data/efc.duckdb while it is up (stop it before running write commands on the host).
+"""Scheduler (APScheduler, Asia/Kolkata). Runs in the long-lived app container. Its jobs and the
+command line take efc.db.write_lock, so only one process writes data/efc.duckdb at a time.
 
 - 18:30, 20:30, 22:30 and 07:45: refresh if the last finished session is not complete in the
   database, then settle pending orders. Several tries, because Yahoo can publish the close late.
@@ -21,33 +21,35 @@ REFRESH_TIMES = ((18, 30), (20, 30), (22, 30), (7, 45))
 
 def refresh_and_settle() -> None:
     from efc.data.load import refresh
-    from efc.db import connect
+    from efc.db import connect, write_lock
     from efc.live.jobs import data_problems, settle_pending
 
     s = get_settings()
-    con = connect()
-    try:
-        through = expected_close(now_ist())
-        if data_problems(con, through):
-            refresh(con, s.path(s.raw_dir), download=True, through=through)
-        settle_pending(con, s)
-    finally:
-        con.close()
+    with write_lock():
+        con = connect()
+        try:
+            through = expected_close(now_ist())
+            if data_problems(con, through):
+                refresh(con, s.path(s.raw_dir), download=True, through=through)
+            settle_pending(con, s)
+        finally:
+            con.close()
 
 
 def weekly_if_due() -> None:
-    from efc.db import connect
+    from efc.db import connect, write_lock
     from efc.live.jobs import weekly_b
 
     now = now_ist()
     if not is_trading_day(now.date()):
         return
-    con = connect()
-    try:
-        repo = os.environ.get("EFC_TRACK_REPO")
-        weekly_b(con, now, track_repo=Path(repo) if repo else None)
-    finally:
-        con.close()
+    repo = os.environ.get("EFC_TRACK_REPO")
+    with write_lock():
+        con = connect()
+        try:
+            weekly_b(con, now, track_repo=Path(repo) if repo else None)
+        finally:
+            con.close()
 
 
 def guarded(job):

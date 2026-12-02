@@ -53,6 +53,19 @@ def data_problems(con, as_of: date, holidays=None) -> list[str]:
     n = covered("select symbol from shares_outstanding")
     if n < need:
         out.append(f"shares outstanding: {n}/{len(members)} members")
+    # A big one-day move with no recorded split may be a bonus issue the source has not posted yet.
+    jumps = con.execute("""
+        with p as (select symbol, date, close, lag(close) over (partition by symbol order by date)
+                   prev from prices_daily where date between ?::DATE - 14 and ?)
+        select p.symbol, p.close / p.prev - 1 from p
+        where p.date = ? and abs(p.close / p.prev - 1) > 0.35
+          and not exists (select 1 from corporate_actions a where a.symbol = p.symbol
+                          and a.date = p.date and a.split > 0)
+          and not exists (select 1 from data_flags f where f.symbol = p.symbol and f.reviewed
+                          and f.month_end = last_day(p.date))
+    """, [as_of, as_of, as_of]).fetchall()
+    out += [f"{s} moved {m:+.0%} with no split recorded (check, then `efc data review`)"
+            for s, m in jumps if s in members]
     # Estimation uses complete months only: the last month-end on or before as_of.
     month_end = (pd.Timestamp(as_of) + pd.offsets.MonthEnd(0)).date()
     if month_end > as_of:

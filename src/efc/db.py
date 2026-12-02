@@ -1,5 +1,7 @@
 """DuckDB connection with the schema applied idempotently."""
 
+import os
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -59,3 +61,38 @@ def transaction(con: duckdb.DuckDBPyConnection):
         con.execute("rollback")
         raise
     con.execute("commit")
+
+
+LOCK_EXPIRES_S = 3600  # no job runs this long; an older lock was left by a crash
+
+
+@contextmanager
+def write_lock(path: Path | None = None, wait_s: float = 600):
+    """One writer at a time across Windows and Docker. DuckDB's own file lock does not hold across
+    the Docker Desktop bind mount (tested 2 Dec 2026), so a lock file next to the database does."""
+    if path is None:
+        s = get_settings()
+        path = s.path(s.db_path)
+    lock = Path(f"{path}.lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except (FileExistsError, PermissionError):
+            try:
+                if time.time() - lock.stat().st_mtime > LOCK_EXPIRES_S:
+                    lock.unlink(missing_ok=True)
+                    continue
+            except FileNotFoundError:
+                continue
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"database in use by another process ({lock})") from None
+            time.sleep(2)
+    try:
+        os.write(fd, f"pid {os.getpid()}".encode())
+        os.close(fd)
+        yield
+    finally:
+        lock.unlink(missing_ok=True)

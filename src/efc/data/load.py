@@ -8,7 +8,7 @@ import pandas as pd
 
 from efc import audit
 from efc.config import CONFIG_DIR
-from efc.data import benchmark, factors
+from efc.data import benchmark, factors, nse_daily
 from efc.data.checks import flag_daily_jumps, flag_outliers, store_flags
 from efc.data.membership import build_membership
 from efc.data.prices import (
@@ -72,8 +72,10 @@ def download_all(con, raw_dir: Path, through: date) -> list[str]:
         optional("shares", lambda: download_shares(syms, uni / "shares.csv"))
     if _age_days(_latest(raw_dir, "iima")) > SLOW_REFRESH_DAYS:
         optional("iima", lambda: factors.download_iima(raw_dir, day))
-    benchmark.download_proxy(raw_dir, day, through)
+    # Yahoo's gaps are filled from NSE's own files; the stale-data guard judges the result.
+    optional("benchmark", lambda: benchmark.download_proxy(raw_dir, day, through))
     YFinanceSource(raw_dir).daily(sorted(syms), PRICE_START, through)
+    optional("nse_daily", lambda: warnings.extend(nse_daily.download_recent(raw_dir, through)))
     return warnings
 
 
@@ -105,10 +107,12 @@ def _benchmark_daily(raw_dir: Path) -> tuple[pd.DataFrame, str, datetime] | None
     if not files:
         return None
     if not tri:
-        return benchmark.parse_tri_csv(proxy[-1]), "price_index_proxy", _stamp(proxy[-1].parent)
+        d = nse_daily.apply_index(benchmark.parse_tri_csv(proxy[-1]), raw_dir)
+        return d, "price_index_proxy", _stamp(proxy[-1].parent)
     d, source = benchmark.parse_tri_csv(tri[-1]), "niftyindices_tri"
     if proxy:
-        longer = benchmark.splice(d, benchmark.parse_tri_csv(proxy[-1]))
+        longer = benchmark.splice(
+            d, nse_daily.apply_index(benchmark.parse_tri_csv(proxy[-1]), raw_dir))
         if len(longer) > len(d):
             d, source = longer, "niftyindices_tri+proxy_tail"
     return d, source, _stamp(files[-1].parent)
@@ -130,7 +134,7 @@ def refresh(con, raw_dir: Path, download: bool = True, through: date | None = No
         out["warnings"] = download_all(con, raw_dir, through or expected_close(now_ist()))
     pfold = _latest(raw_dir, "prices")
     pfile = max(pfold.glob("*.parquet"), key=lambda p: p.stat().st_mtime)
-    raw = pd.read_parquet(pfile)
+    raw = nse_daily.apply_prices(pd.read_parquet(pfile), raw_dir)
     daily = complete_rows(raw)
     _check_not_partial(con, daily)
     uni = _latest(raw_dir, "nifty100")

@@ -23,7 +23,7 @@ Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.1
 
 ## Running the live clock
 - `GIT_SHA=$(git rev-parse HEAD) docker compose build app`, then `docker compose --profile live up -d scheduler`. It refreshes data each evening, decides B once a week and fills at the next open.
-- While the scheduler is up it is the only writer of `data/efc.duckdb`. Stop it (`docker compose stop scheduler`) before running `efc data refresh` or `efc live run-b` on the host.
+- The scheduler and the `efc` commands share a lock file (`data/efc.duckdb.lock`), so they never write the database at the same time.
 - `uv run efc live push-pending <track-record clone>` publishes new snapshot hashes. It reads files only, so the scheduler can stay up.
 
 ## Limitations

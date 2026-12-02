@@ -32,6 +32,10 @@ def configure(con=None, config: dict | None = None, providers: dict | None = Non
         _state["providers"].update(providers)
 
 
+def has_connection() -> bool:
+    return _state["con"] is not None
+
+
 def _config() -> dict:
     if _state["config"] is None:
         _state["config"] = yaml.safe_load((CONFIG_DIR / "llm.yaml").read_text(encoding="utf-8"))

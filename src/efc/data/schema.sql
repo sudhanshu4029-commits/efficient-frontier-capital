@@ -31,3 +31,4 @@ CREATE TABLE IF NOT EXISTS live_snapshots (book VARCHAR, snap_date DATE, path VA
 CREATE TABLE IF NOT EXISTS pending_orders (book VARCHAR, decision_ts TIMESTAMP, as_of DATE, target JSON, betas JSON, sectors JSON, adv JSON, waived JSON, status VARCHAR, created_at TIMESTAMP, settled_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS benchmark_daily (date DATE PRIMARY KEY, level DOUBLE, source VARCHAR, downloaded_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS corporate_actions (date DATE, symbol VARCHAR, dividend DOUBLE, split DOUBLE, downloaded_at TIMESTAMP);
+CREATE TABLE IF NOT EXISTS book_actions (book VARCHAR, ex_date DATE, symbol VARCHAR, applied_on DATE, as_of TIMESTAMP);

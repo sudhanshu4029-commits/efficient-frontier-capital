@@ -8,6 +8,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
+LATE_DAYS = 30  # how late a dividend or split may appear in the data and still be applied
 MIN_SESSION_COVERAGE = 0.95  # a session is complete when this share of recent names has a price
 
 
@@ -41,14 +42,25 @@ def mark_book(con, book: str, through: date) -> int:
     for d in days:
         if not session_complete(con, d):
             continue
-        for ex, sym, div, split in con.execute(
-                "select date, symbol, dividend, split from corporate_actions where date > ? and "
-                "date <= ? order by date", [last, d]).fetchall():
-            if sym in qty:
-                later = quoted_factor(con, ex).get(sym, 1.0)
-                cash += qty[sym] * div * later
-                if split > 0:
-                    qty[sym] = int(qty[sym] * split + 1e-9)
+        for ex, sym, div, split in con.execute("""
+                select a.date, a.symbol, a.dividend, a.split from corporate_actions a
+                where a.date <= ? and a.date > ?::DATE - ? and a.date > (
+                    select min(date) from cash where book = ?)
+                  and not exists (select 1 from book_actions b where b.book = ?
+                                  and b.symbol = a.symbol and b.ex_date = a.date)
+                order by a.date""", [d, d, LATE_DAYS, book, book]).fetchall():
+            # Entitlement is the holding at the last mark before the ex-date, so an action the data
+            # source reports a few days late is still applied, once.
+            held = con.execute("select qty from positions where book = ? and symbol = ? and date = "
+                               "(select max(date) from cash where book = ? and date < ?)",
+                               [book, sym, book, ex]).fetchall()
+            if not held:
+                continue
+            cash += held[0][0] * div * quoted_factor(con, ex).get(sym, 1.0)
+            if split > 0 and sym in qty:
+                qty[sym] = int(qty[sym] * split + 1e-9)
+            con.execute("insert into book_actions values (?, ?, ?, ?, ?)",
+                        [book, ex, sym, d, datetime.now()])
         px = con.execute("select symbol, last(close order by date) from prices_daily where "
                          "date <= ? and close is not null group by symbol", [d]).df()
         px = px.set_index("symbol").iloc[:, 0]

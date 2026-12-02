@@ -4,6 +4,20 @@ import typer
 
 from efc import DISCLAIMER
 
+
+def _open_db():
+    """Connection for one command, holding the cross-process write lock until the process ends."""
+    import atexit
+
+    from efc.db import connect, write_lock
+
+    lock = write_lock(wait_s=60)
+    lock.__enter__()
+    con = connect()
+    atexit.register(lambda: (con.close(), lock.__exit__(None, None, None)))
+    return con
+
+
 app = typer.Typer(help=f"Efficient Frontier Capital. {DISCLAIMER}", no_args_is_help=True)
 db_app = typer.Typer(no_args_is_help=True)
 app.add_typer(db_app, name="db")
@@ -12,18 +26,17 @@ app.add_typer(db_app, name="db")
 @db_app.command("init")
 def db_init() -> None:
     """Create the DuckDB file and apply the schema."""
-    from efc.db import connect
 
-    con = connect()
+    con = _open_db()
     typer.echo(f"schema applied: {len(con.execute('show tables').fetchall())} tables")
 
 
 @db_app.command("summary")
 def db_summary() -> None:
     """Row counts and date ranges per table (never the data itself)."""
-    from efc.db import connect, summary
+    from efc.db import summary
 
-    for table, info in summary(connect()).items():
+    for table, info in summary(_open_db()).items():
         rng = f"  {info['col']} {info['min']} .. {info['max']}" if "min" in info else ""
         typer.echo(f"{table:20s} {info['rows']:>10,d}{rng}")
 
@@ -44,7 +57,11 @@ def llm_smoke(provider: str = typer.Option(..., help="ollama | claude_sdk | clau
     class SmokeAnswer(BaseModel):
         answer: int
 
+    from efc.llm import gateway
+
     os.environ["EFC_LLM_PROVIDER"] = provider
+    if not gateway.has_connection():
+        gateway.configure(con=_open_db())
     try:
         out = generate("triage", "You are a calculator. Answer in JSON.",
                        [{"role": "user", "content": "What is 2+3? Put the number in 'answer'."}],
@@ -59,15 +76,31 @@ data_app = typer.Typer(no_args_is_help=True)
 app.add_typer(data_app, name="data")
 
 
+@data_app.command("review")
+def data_review(symbol: str, month: str = typer.Argument(..., help="YYYY-MM")) -> None:
+    """Confirm that a flagged big move is genuine, so the month and the stock can be used."""
+    import pandas as pd
+
+    con, me = _open_db(), (pd.Timestamp(f"{month}-01") + pd.offsets.MonthEnd(0)).date()
+    n = con.execute("select count(*) from data_flags where symbol = ? and month_end = ?",
+                    [symbol, me]).fetchall()[0][0]
+    if n:
+        con.execute("update data_flags set reviewed = true where symbol = ? and month_end = ?",
+                    [symbol, me])
+    else:
+        con.execute("insert into data_flags values (?, ?, 'manual_review', NULL, true, now())",
+                    [me, symbol])
+    typer.echo(f"{symbol} {me}: marked as reviewed")
+
+
 @data_app.command("refresh")
 def data_refresh(download: bool = typer.Option(True, help="Fetch new raw files first")) -> None:
     """Download raw files (optional) and rebuild all data tables from data/raw/."""
     from efc.config import get_settings
     from efc.data.load import refresh
-    from efc.db import connect
 
     s = get_settings()
-    out = refresh(connect(), s.path(s.raw_dir), download=download)
+    out = refresh(_open_db(), s.path(s.raw_dir), download=download)
     for k, v in out.items():
         typer.echo(f"{k}: {v}")
 
@@ -83,22 +116,20 @@ def live_run_b(ts: str = typer.Option("", help="Decision time, ISO (default: now
     from datetime import datetime
     from pathlib import Path
 
-    from efc.db import connect
     from efc.live.calendar import now_ist
     from efc.live.jobs import weekly_b
 
     run_ts = datetime.fromisoformat(ts) if ts else now_ist()
-    r = weekly_b(connect(), run_ts, track_repo=Path(repo) if repo else None)
+    r = weekly_b(_open_db(), run_ts, track_repo=Path(repo) if repo else None)
     typer.echo(f"{r.status} {r.snapshot_path or ''}")
 
 
 @live_app.command("settle")
 def live_settle() -> None:
     """Fill pending orders whose next open is now in the database."""
-    from efc.db import connect
     from efc.live.jobs import settle_pending
 
-    typer.echo(f"trades: {settle_pending(connect())}")
+    typer.echo(f"trades: {settle_pending(_open_db())}")
 
 
 @live_app.command("push-hash")
