@@ -12,6 +12,7 @@ build/
 .env
 /data/
 /live/snapshots/
+/track-record/
 /research/private/
 /config/coverage.yaml
 /reports/
