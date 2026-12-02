@@ -11,7 +11,14 @@ from efc.config import CONFIG_DIR
 from efc.data import benchmark, factors
 from efc.data.checks import flag_daily_jumps, flag_outliers, store_flags
 from efc.data.membership import build_membership
-from efc.data.prices import YFinanceSource, monthly_returns, store_prices, store_returns
+from efc.data.prices import (
+    YFinanceSource,
+    complete_rows,
+    monthly_returns,
+    store_actions,
+    store_prices,
+    store_returns,
+)
 from efc.data.universe import (
     download_constituents,
     load_constituents,
@@ -19,8 +26,11 @@ from efc.data.universe import (
     store_universe,
 )
 from efc.db import insert_df
+from efc.live.calendar import expected_close, now_ist
 
 PRICE_START = date(2006, 1, 1)
+SLOW_REFRESH_DAYS = 7   # shares and factors are re-fetched at most weekly
+MIN_COVERAGE = 0.95     # a download must cover this share of the symbols
 
 
 def _latest(raw_dir: Path, kind: str) -> Path | None:
@@ -33,15 +43,38 @@ def _stamp(folder: Path) -> datetime:
     return datetime.fromisoformat(folder.name)
 
 
-def download_all(con, raw_dir: Path) -> None:
-    day = date.today().isoformat()
-    csv = download_constituents(raw_dir)
-    syms = load_constituents(csv)["symbol"].tolist()
-    olds = [r[0] for r in con.execute("select distinct old_symbol from symbol_map").fetchall()]
-    YFinanceSource(raw_dir).daily(sorted(set(syms) | set(olds)), PRICE_START, date.today())
-    download_shares(syms, csv.parent / "shares.csv")
-    factors.download_iima(raw_dir, day)
-    benchmark.download_proxy(raw_dir, day)
+def _age_days(path: Path | None) -> float:
+    return float("inf") if path is None else (date.today() - _stamp(path).date()).days
+
+
+def _newest(raw_dir: Path, pattern: str) -> Path | None:
+    files = sorted(raw_dir.glob(pattern), key=lambda p: p.parent.name)
+    return files[-1] if files else None
+
+
+def download_all(con, raw_dir: Path, through: date) -> list[str]:
+    """Prices and the benchmark through the last finished session (required); constituents,
+    shares and factors change slowly, so a failure there keeps the previous file (returned as a
+    warning)."""
+    day, warnings = date.today().isoformat(), []
+
+    def optional(name, fn):
+        try:
+            fn()
+        except Exception as e:
+            warnings.append(f"{name}: {type(e).__name__}")
+
+    optional("constituents", lambda: download_constituents(raw_dir))
+    uni = _latest(raw_dir, "nifty100")
+    syms = load_constituents(uni / "ind_nifty100list.csv")["symbol"].tolist()
+    shares = _newest(raw_dir, "nifty100/*/shares.csv")
+    if _age_days(shares and shares.parent) > SLOW_REFRESH_DAYS:
+        optional("shares", lambda: download_shares(syms, uni / "shares.csv"))
+    if _age_days(_latest(raw_dir, "iima")) > SLOW_REFRESH_DAYS:
+        optional("iima", lambda: factors.download_iima(raw_dir, day))
+    benchmark.download_proxy(raw_dir, day, through)
+    YFinanceSource(raw_dir).daily(sorted(syms), PRICE_START, through)
+    return warnings
 
 
 def download_shares(symbols: list[str], out: Path) -> Path:
@@ -57,54 +90,76 @@ def download_shares(symbols: list[str], out: Path) -> Path:
         except Exception:  # one bad ticker must not stop the refresh
             n = None
         rows.append({"symbol": s, "shares": n})
-    pd.DataFrame(rows).dropna().to_csv(out, index=False)
+    df = pd.DataFrame(rows).dropna()
+    if len(df) < MIN_COVERAGE * len(symbols):
+        raise RuntimeError(f"shares: only {len(df)}/{len(symbols)} symbols")
+    df.to_csv(out, index=False)
     return out
 
 
-def _benchmark_file(raw_dir: Path) -> tuple[Path, str] | None:
-    """Prefer the newest real TRI file in any folder; else the newest proxy."""
-    root = raw_dir / "benchmark"
-    if not root.exists():
-        return None
-    files = sorted(root.glob("*/*.csv"), key=lambda p: (p.parent.name, p.name))
+def _benchmark_daily(raw_dir: Path) -> tuple[pd.DataFrame, str, datetime] | None:
+    """Newest real TRI file, extended by the proxy once the TRI file is old; else the proxy."""
+    files = sorted(raw_dir.glob("benchmark/*/*.csv"), key=lambda p: (p.parent.name, p.name))
     tri = [f for f in files if "proxy" not in f.name]
-    if tri:
-        return tri[-1], "niftyindices_tri"
-    return (files[-1], "price_index_proxy") if files else None
+    proxy = [f for f in files if "proxy" in f.name]
+    if not files:
+        return None
+    if not tri:
+        return benchmark.parse_tri_csv(proxy[-1]), "price_index_proxy", _stamp(proxy[-1].parent)
+    d, source = benchmark.parse_tri_csv(tri[-1]), "niftyindices_tri"
+    if proxy:
+        longer = benchmark.splice(d, benchmark.parse_tri_csv(proxy[-1]))
+        if len(longer) > len(d):
+            d, source = longer, "niftyindices_tri+proxy_tail"
+    return d, source, _stamp(files[-1].parent)
 
 
-def refresh(con, raw_dir: Path, download: bool = True) -> dict:
+def _check_not_partial(con, daily: pd.DataFrame) -> None:
+    old = con.execute("select count(distinct symbol) from prices_daily").fetchall()[0][0]
+    new = daily["ticker"].nunique()
+    if new < MIN_COVERAGE * old:
+        raise RuntimeError(f"partial price download: {new} symbols, database has {old}; "
+                           "nothing was replaced")
+
+
+def refresh(con, raw_dir: Path, download: bool = True, through: date | None = None) -> dict:
+    """through: last finished session to fetch (default: from the clock, IST)."""
     seed_symbol_map(con)
-    if download:
-        download_all(con, raw_dir)
     out: dict = {}
+    if download:
+        out["warnings"] = download_all(con, raw_dir, through or expected_close(now_ist()))
+    pfold = _latest(raw_dir, "prices")
+    pfile = max(pfold.glob("*.parquet"), key=lambda p: p.stat().st_mtime)
+    raw = pd.read_parquet(pfile)
+    daily = complete_rows(raw)
+    _check_not_partial(con, daily)
     uni = _latest(raw_dir, "nifty100")
     cons = load_constituents(uni / "ind_nifty100list.csv")
     store_universe(con, cons, _stamp(uni))
     changes_csv = CONFIG_DIR / "nifty100_changes.csv"
     changes = pd.read_csv(changes_csv, parse_dates=["date"]) if changes_csv.exists() else None
     out["membership_mode"] = build_membership(con, cons, changes)
-    if (uni / "shares.csv").exists():
-        sh = pd.read_csv(uni / "shares.csv")
+    shares = _newest(raw_dir, "nifty100/*/shares.csv")
+    if shares:
+        sh = pd.read_csv(shares)
         con.execute("delete from shares_outstanding")
         insert_df(con, "insert into shares_outstanding select symbol, shares, dl, dl from _df",
-                  sh.assign(dl=_stamp(uni)))
+                  sh.assign(dl=_stamp(shares.parent)))
 
-    pfold = _latest(raw_dir, "prices")
-    daily = pd.concat([pd.read_parquet(p) for p in sorted(pfold.glob("*.parquet"))])
     con.execute("delete from prices_daily")
     out["prices"] = store_prices(con, daily, _stamp(pfold))
+    out["corporate_actions"] = store_actions(con, raw, _stamp(pfold))
     rets = monthly_returns(daily)
     con.execute("delete from returns_monthly")
     out["returns"] = store_returns(con, rets, _stamp(pfold))
     out["new_flags"] = store_flags(con, flag_outliers(rets))
     out["new_jump_flags"] = store_flags(con, flag_daily_jumps(daily))
 
-    bf = _benchmark_file(raw_dir)
-    if bf:
-        path, source = bf
-        store_benchmark_rows = benchmark.monthly_benchmark(benchmark.parse_tri_csv(path))
-        benchmark.store_benchmark(con, store_benchmark_rows, source, _stamp(path.parent))
+    bench = _benchmark_daily(raw_dir)
+    if bench:
+        bdaily, source, stamp = bench
+        benchmark.store_benchmark_daily(con, bdaily, source, stamp)
+        benchmark.store_benchmark(con, benchmark.monthly_benchmark(bdaily), source, stamp)
         out["benchmark_source"] = source
 
     ifold = _latest(raw_dir, "iima")

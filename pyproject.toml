@@ -24,6 +24,7 @@ dependencies = [
     "plotly>=5.24",
     "apscheduler>=3.10,<4",
     "pyarrow>=26.0.1",
+    "tzdata>=2026.6",
 ]
 
 [project.scripts]

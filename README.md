@@ -7,7 +7,7 @@ A paper-traded Nifty 100 fund run like a real investment firm. I (the analyst) a
 **People and AI propose, the math sizes, risk can veto.**
 
 ## Status
-Planning complete (2 Dec 2026). Build starts with Phase P0. Theory-only fund (strategy B) goes live on paper at the 31 Dec 2026 close.
+Data layer, theory core, paper broker and live clock are built. Theory-only fund (strategy B) goes live on paper at the 31 Dec 2026 close.
 
 ## Folder map
 | Path | What's there |
@@ -20,6 +20,11 @@ Planning complete (2 Dec 2026). Build starts with Phase P0. Theory-only fund (st
 
 ## How the optimiser picks 20–30 names
 Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.15, tracking error ≤ 6%, turnover ≤ 30%/month, position ≤ 5% of 20-day traded value). Candidates are the top 40 by expected return plus the top 40 benchmark weights and current holdings. After a first solve, names under 2% are dropped (top 30 kept, topped up to 20), and the problem is solved again on that set. If the full limit set is infeasible, tracking error, then the beta band, then turnover are relaxed, each logged; if still infeasible, the previous weights are held.
+
+## Running the live clock
+- `GIT_SHA=$(git rev-parse HEAD) docker compose build app`, then `docker compose --profile live up -d scheduler`. It refreshes data each evening, decides B once a week and fills at the next open.
+- While the scheduler is up it is the only writer of `data/efc.duckdb`. Stop it (`docker compose stop scheduler`) before running `efc data refresh` or `efc live run-b` on the host.
+- `uv run efc live push-pending <track-record clone>` publishes new snapshot hashes. It reads files only, so the scheduler can stay up.
 
 ## Limitations
 _Filled in as the build goes._

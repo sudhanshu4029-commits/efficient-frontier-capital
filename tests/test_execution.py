@@ -96,3 +96,13 @@ def test_missing_price_does_not_freeze_book(con):
     assert all(t.symbol != "S00" for t in t2)
     held = con.execute("select qty from positions where book='B' and date='2026-12-30' and symbol='S00'").fetchall()
     assert held and held[0][0] > 0  # kept, valued at its last close
+
+
+def test_frozen_dropped_name_never_overdraws_cash(con):
+    w = pd.Series(1 / 25, index=SYMS)
+    rebalance(con, "B", w, datetime(2026, 12, 28, 18, 0), betas=BETAS, sectors=SECT, adv=ADV)
+    con.execute("delete from prices_daily where symbol = 'S00' and date > '2026-12-29'")
+    w2 = pd.Series(1 / 24, index=SYMS[1:])  # S00 dropped, but it cannot be sold
+    assert rebalance(con, "B", w2, datetime(2026, 12, 29, 18, 0), betas=BETAS, sectors=SECT, adv=ADV)
+    cash = con.execute("select cash_inr from cash where book='B' and date='2026-12-30'").fetchall()[0][0]
+    assert cash >= 0

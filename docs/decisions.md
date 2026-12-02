@@ -28,6 +28,12 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-02 | covariance_unbalanced (v2) | Demeaned returns scaled by sqrt(T/n_i) before Ledoit–Wolf, gaps then set to 0 | Replaces the v1 row above: keeps each stock's own-sample variance (v1 understated a 36-month stock's σ by ~23%). Set before B goes live. |
 | 2026-12-02 | untradeable_names | Names whose liquidity cap is below the per-name floor are not candidates; held names with no price on the fill day are kept at their last close and not traded | Prevents a zero-ADV or suspended stock from freezing the book. |
 | 2026-12-02 | incomplete_sessions | Price rows without open/close/adj_close are dropped at ingest | A refresh during market hours returned today's row with no close. |
+| 2026-12-02 | incomplete_sessions (correction) | Same rule, corrected reason | The 1 Dec rows had no close because Yahoo had not published it yet at 02:30 IST on 2 Dec, 11 hours after the close; it was there by 11:00. During market hours Yahoo returns the live price as the close, so downloads now stop at the last finished session, and the scheduler retries at 20:30, 22:30 and 07:45. |
+| 2026-12-02 | stale_data_rule | No decision unless ≥ 95% of members have a price for the last finished session and a share count, and the benchmark and r_f are complete through the last month-end. A refresh that would lose > 5% of symbols replaces nothing. | Set before B goes live. A partial download must never shrink the universe silently. |
+| 2026-12-02 | live_turnover | 30% one-way **per calendar month**, shared by all weekly decisions (initial build exempt). Under 2% left: hold until next month. | Replaces "same cap per decision" below, which would have allowed about 30% a week and broken the v1 limit. |
+| 2026-12-02 | live_marks | NAV every complete session at the close; dividends credited gross to cash on the ex-date; splits and bonuses change share counts on the ex-date | Needed for a fair comparison with a total-return index. Dividend tax is ignored. |
+| 2026-12-02 | live_cadence | One B decision per ISO week, never while an earlier one is unfilled | A manual run and the scheduled run can't both decide. |
+| 2026-12-02 | benchmark_tail | A TRI file is extended past its last date with the price index's daily returns until a newer TRI file is supplied; source shown as `niftyindices_tri+proxy_tail` | Otherwise an old TRI file would leave the live benchmark out of date. |
 
 ## Execution Guide p. 16 parameters (fixed 2026-12-02, before B's first live run)
 
@@ -47,7 +53,7 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | Name count method | 20–30 long-only names: pre-screen, drop < 2%, re-solve with a per-name floor | README |
 | Beta band | 0.85–1.15 to the Nifty 100 | settings |
 | Tracking error target | ≤ 6% annualised, ex ante | settings |
-| Turnover cap | 30% one-way per month (live weekly decisions use the same cap per decision) | settings |
+| Turnover cap | 30% one-way per calendar month (row `live_turnover` above) | settings |
 | Liquidity cap | Position ≤ 5% of 20-day average traded value at notional NAV | settings |
 | Backtest rebalance frequency | Monthly (live: weekly) | rows above |
 | Bootstrap | Stationary block bootstrap, mean block 6 months, 5,000 draws, 90% interval | `bootstrap.py` |

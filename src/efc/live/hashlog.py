@@ -4,6 +4,8 @@ import hashlib
 import subprocess
 from pathlib import Path
 
+LOCAL_LEDGER = "hashes_local.csv"
+
 
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -33,17 +35,32 @@ def commit_hash(path: Path, repo_dir: Path, push: bool = True) -> str:
     return h
 
 
-def push_pending(con, repo_dir: Path) -> list[str]:
-    """Commit and push every snapshot hash not yet published (host step: uses host git login).
-    Refuses if a snapshot file no longer matches its recorded hash."""
-    rows = con.execute("select book, snap_date, path, sha256 from live_snapshots "
-                       "where not pushed order by snap_date").fetchall()
-    done = []
-    for book, day, path, h in rows:
-        if sha256_file(Path(path)) != h:
-            raise RuntimeError(f"snapshot {path} changed since it was hashed; not publishing")
-        commit_hash(Path(path), repo_dir, push=True)
-        con.execute("update live_snapshots set pushed = true where book = ? and snap_date = ?",
-                    [book, day])
-        done.append(f"{day},{book},{h}")
-    return done
+def export_hashes(con, snap_dir: Path) -> Path:
+    """Write the recorded hashes next to the snapshots, so publishing needs no database."""
+    rows = con.execute("select snap_date, book, sha256 from live_snapshots "
+                       "order by 1, 2").fetchall()
+    out = Path(snap_dir) / LOCAL_LEDGER
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(f"{d},{b},{h}\n" for d, b, h in rows), newline="\n")
+    return out
+
+
+def push_pending(snap_dir: Path, repo_dir: Path) -> list[str]:
+    """Publish every recorded hash not yet in the public repo (run on the host: it uses the host's
+    git login). Refuses if any snapshot no longer matches its recorded hash."""
+    snap_dir, repo_dir = Path(snap_dir), Path(repo_dir)
+    lines = (snap_dir / LOCAL_LEDGER).read_text().splitlines()
+    for line in lines:
+        day, book, h = line.split(",")
+        path = snap_dir / f"{book}_{day}.json"
+        if not path.exists() or sha256_file(path) != h:
+            raise RuntimeError(f"snapshot {path} is missing or changed since it was hashed")
+    csv = repo_dir / "hashes.csv"
+    public = csv.read_text().splitlines() if csv.exists() else []
+    new = [line for line in lines if line not in public]
+    for line in new:
+        day, book, _ = line.split(",")
+        commit_hash(snap_dir / f"{book}_{day}.json", repo_dir, push=False)
+    if lines and _git(repo_dir, "remote"):  # also retries a push that failed earlier
+        _git(repo_dir, "push", "-q", "origin", "HEAD")
+    return new

@@ -56,8 +56,8 @@ def download_iima(raw_dir: Path, day: str) -> Path:
     page = httpx.get(IIMA_PAGE, timeout=60, headers={"User-Agent": "Mozilla/5.0"}).text
     name = re.findall(r'href="(DATA/\d{4}-\d{2}_' + re.escape(IIMA_FILE) + ')"', page)[0]
     out = raw_dir / "iima" / day / name.split("/")[-1]
-    out.parent.mkdir(parents=True, exist_ok=True)
     r = httpx.get(IIMA_PAGE + name, timeout=120, headers={"User-Agent": "Mozilla/5.0"})
     r.raise_for_status()
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(r.content)
     return out

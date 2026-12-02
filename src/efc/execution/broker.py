@@ -11,6 +11,7 @@ import pandas as pd
 from efc import audit
 from efc.config import get_settings
 from efc.execution.costs import cost_inr
+from efc.execution.marking import mark_book, quoted_factor
 from efc.risk.limits import check_limits
 
 MARKET_OPEN = time(9, 15)
@@ -63,6 +64,9 @@ def rebalance(con, book: str, target: pd.Series, decision_ts: datetime, *, betas
         return []
     px = con.execute("select symbol, open, close from prices_daily where date = ?", [fd]).df()
     px = px.dropna(subset=["open", "close"]).set_index("symbol")
+    f = quoted_factor(con, fd)
+    px = px.mul(f.reindex(px.index).fillna(1.0), axis=0)  # prices as quoted on the fill day
+    mark_book(con, book, fd)  # splits and dividends up to the fill day happen before the trades
     qty, cash = book_state(con, book, s)
     wanted = set(target[target > 0].index)
     missing = sorted((set(qty.index) | wanted) - set(px.index))
@@ -72,7 +76,7 @@ def rebalance(con, book: str, target: pd.Series, decision_ts: datetime, *, betas
             last = con.execute("select close from prices_daily where symbol = ? and date <= ? "
                                "and close is not null order by date desc limit 1",
                                [x, fd]).fetchall()
-            frozen[x] = float(last[0][0]) if last else 0.0
+            frozen[x] = float(last[0][0]) * float(f.get(x, 1.0)) if last else 0.0
     if missing:
         audit.log(con, "rebalance", decision_ts.date(), {"book": book},
                   {"no_price_on_fill_date": missing, "kept_at_last_close": sorted(frozen)},
@@ -82,7 +86,10 @@ def rebalance(con, book: str, target: pd.Series, decision_ts: datetime, *, betas
         px.loc[x, ["open", "close"]] = [p, p]
     nav_open = cash + float(sum(qty.get(x, 0) * px.at[x, "open"] for x in qty.index))
     target = target.drop(index=[x for x in missing if x in target.index])
-    investable = nav_open * (1 - s.cash_buffer)
+    # Frozen holdings cannot be sold, so their value cannot fund purchases.
+    free = nav_open - sum(int(qty[x]) * p for x, p in frozen.items())
+    total = float(target.sum()) * nav_open
+    investable = nav_open * min(1.0, free / total if total > 0 else 1.0) * (1 - s.cash_buffer)
     want = {x: math.floor(float(target.get(x, 0.0)) * investable / px.at[x, "open"])
             for x in syms}
     now = datetime.now()

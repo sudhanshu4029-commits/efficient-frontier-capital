@@ -33,6 +33,9 @@ def build(path):
     bret = ((cap.shift(1) / cap.shift(1).sum(axis=1).values[:, None]) * lvl.pct_change()).sum(axis=1).iloc[1:]
     insert_df(con, "insert into benchmark select month_end::DATE, 0, ret, 't', now() from _df",
               pd.DataFrame({"month_end": bret.index, "ret": bret.values}))
+    lvl_d = px.groupby("date")["close"].mean()
+    insert_df(con, "insert into benchmark_daily select d::DATE, l, 't', now() from _df",
+              pd.DataFrame({"d": lvl_d.index, "l": lvl_d.values}))
     insert_df(con, "insert into rf select month_end::DATE, 0.005, 't', now() from _df",
               pd.DataFrame({"month_end": bret.index}))
     insert_df(con, "insert into universe select s, s, sec, sec, now() from _df",

@@ -1,11 +1,20 @@
 """NSE trading calendar: weekdays minus the holidays in config/nse_holidays.yaml."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import cache
+from zoneinfo import ZoneInfo
 
 import yaml
 
 from efc.config import CONFIG_DIR
+
+MARKET_CLOSE = time(15, 30)
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def now_ist() -> datetime:
+    """Naive IST clock time: every live timestamp in the database uses it."""
+    return datetime.now(IST).replace(tzinfo=None)
 
 
 @cache
@@ -25,3 +34,10 @@ def last_trading_day(d: date, holidays=None, include: bool = True) -> date:
     while not is_trading_day(x, holidays):
         x -= timedelta(days=1)
     return x
+
+
+def expected_close(run_ts: datetime, holidays=None) -> date:
+    """The last session that has finished at run_ts (IST)."""
+    d = run_ts.date()
+    today_closed = is_trading_day(d, holidays) and run_ts.time() >= MARKET_CLOSE
+    return d if today_closed else last_trading_day(d, holidays, include=False)

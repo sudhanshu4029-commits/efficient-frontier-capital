@@ -1,39 +1,35 @@
-"""Scheduler (APScheduler, Asia/Kolkata). Runs in the long-lived app container.
+"""Scheduler (APScheduler, Asia/Kolkata). Runs in the long-lived app container, which is the only
+writer of data/efc.duckdb while it is up (stop it before running write commands on the host).
 
-- 18:30 Mon–Fri: data refresh, then settle pending orders (trading days only).
-- 09:00 Mon–Fri: strategy B decision if none exists yet this ISO week (first trading day of
-  the week, so a Monday holiday or a PC that was off still gets one decision).
-- On start: catch-up for both (stale-data guard stops trading until fresh data exists).
-Each job opens and closes its own DuckDB connection."""
+- 18:30, 20:30, 22:30 and 07:45: refresh if the last finished session is not complete in the
+  database, then settle pending orders. Several tries, because Yahoo can publish the close late.
+- 09:00 Mon–Fri: strategy B decision. weekly_b itself allows one per ISO week, so a Monday holiday,
+  a PC that was off or stale data still gets exactly one decision later that week.
+- On start: both, as catch-up."""
 
 import logging
 import os
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from efc.config import get_settings
-from efc.live.calendar import is_trading_day, last_trading_day
+from efc.live import alerts
+from efc.live.calendar import IST, expected_close, is_trading_day, now_ist
 
 log = logging.getLogger("efc.scheduler")
-IST = ZoneInfo("Asia/Kolkata")
-
-
-def _now() -> datetime:
-    return datetime.now(IST).replace(tzinfo=None)
+REFRESH_TIMES = ((18, 30), (20, 30), (22, 30), (7, 45))
 
 
 def refresh_and_settle() -> None:
     from efc.data.load import refresh
     from efc.db import connect
-    from efc.live.jobs import settle_pending
+    from efc.live.jobs import data_problems, settle_pending
 
     s = get_settings()
     con = connect()
     try:
-        latest = con.execute("select max(date) from prices_daily").fetchall()[0][0]
-        if latest is None or latest < last_trading_day(_now().date()):
-            refresh(con, s.path(s.raw_dir), download=True)
+        through = expected_close(now_ist())
+        if data_problems(con, through):
+            refresh(con, s.path(s.raw_dir), download=True, through=through)
         settle_pending(con, s)
     finally:
         con.close()
@@ -43,20 +39,26 @@ def weekly_if_due() -> None:
     from efc.db import connect
     from efc.live.jobs import weekly_b
 
-    now = _now()
+    now = now_ist()
     if not is_trading_day(now.date()):
         return
     con = connect()
     try:
-        y, w, _ = now.isocalendar()
-        done = con.execute("select count(*) from pending_orders where book = 'B' and "
-                           "year(decision_ts) = ? and weekofyear(decision_ts) = ?",
-                           [y, w]).fetchall()[0][0]
-        if not done:
-            repo = os.environ.get("EFC_TRACK_REPO")
-            weekly_b(con, now, track_repo=Path(repo) if repo else None)
+        repo = os.environ.get("EFC_TRACK_REPO")
+        weekly_b(con, now, track_repo=Path(repo) if repo else None)
     finally:
         con.close()
+
+
+def guarded(job):
+    """A failed job alerts and is retried at its next slot; it never stops the scheduler."""
+    def run():
+        try:
+            job()
+        except Exception as e:
+            log.exception("%s failed", job.__name__)
+            alerts.send(f"JOB_FAILED {job.__name__}: {type(e).__name__}: {e}")
+    return run
 
 
 def main() -> None:
@@ -65,12 +67,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
     sch = BlockingScheduler(timezone=IST, job_defaults={"coalesce": True,
                                                         "misfire_grace_time": 6 * 3600})
-    sch.add_job(refresh_and_settle, "cron", day_of_week="mon-fri", hour=18, minute=30,
-                id="refresh")
-    sch.add_job(weekly_if_due, "cron", day_of_week="mon-fri", hour=9, minute=0, id="weekly_b")
-    for job in (refresh_and_settle, weekly_if_due):  # catch-up on start
-        try:
-            job()
-        except Exception:  # a failed catch-up must not stop the scheduler
-            log.exception("catch-up %s failed", job.__name__)
+    for h, m in REFRESH_TIMES:
+        sch.add_job(guarded(refresh_and_settle), "cron", hour=h, minute=m, id=f"refresh_{h:02d}{m}")
+    sch.add_job(guarded(weekly_if_due), "cron", day_of_week="mon-fri", hour=9, minute=0,
+                id="weekly_b")
+    guarded(refresh_and_settle)()
+    guarded(weekly_if_due)()
     sch.start()

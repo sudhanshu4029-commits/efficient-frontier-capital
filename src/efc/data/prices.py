@@ -1,6 +1,7 @@
 """Daily prices behind a swappable source, and calendar-month simple returns."""
 
-from datetime import date, datetime
+import time
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Protocol
 
@@ -8,12 +9,32 @@ import pandas as pd
 
 from efc.db import insert_df
 
+RETRIES, RETRY_WAIT = 3, 5.0
 COLS = ["date", "ticker", "open", "close", "adj_close", "volume"]
 
 
 class PriceSource(Protocol):
     def daily(self, tickers: list[str], start: date, end: date) -> pd.DataFrame:
-        """Long frame with COLS; `ticker` is the NSE symbol (no .NS suffix)."""
+        """Long frame with COLS for start..end inclusive; `ticker` is the NSE symbol."""
+
+
+def yahoo_history(ticker: str, start: date, end: date, actions: bool = False) -> pd.DataFrame:
+    """Daily bars for start..end inclusive. Yahoo sometimes answers a good request with nothing
+    (or a rate limit), so an empty reply is retried; empty after that means no data."""
+    import yfinance as yf
+
+    for attempt in range(RETRIES):
+        if attempt:
+            time.sleep(RETRY_WAIT * attempt)
+        try:
+            # Yahoo's `end` is exclusive.
+            h = yf.Ticker(ticker).history(start=start, end=end + timedelta(days=1),
+                                          auto_adjust=False, actions=actions)
+        except Exception:
+            continue
+        if not h.empty:
+            return h
+    return pd.DataFrame()
 
 
 class YFinanceSource:
@@ -23,21 +44,19 @@ class YFinanceSource:
         self.raw_dir = raw_dir
 
     def daily(self, tickers, start, end):
-        import yfinance as yf
-
         from efc.data.universe import to_yf
 
         frames = []
-        for sym in tickers:
-            h = yf.Ticker(to_yf(sym)).history(start=start, end=end, auto_adjust=False,
-                                              actions=False)
+        got = {s: yahoo_history(to_yf(s), start, end, actions=True) for s in tickers}
+        for sym, h in got.items():
             if h.empty:
                 continue
             h = h.reset_index()
             frames.append(pd.DataFrame({
                 "date": pd.to_datetime(h["Date"]).dt.tz_localize(None).dt.normalize(),
                 "ticker": sym, "open": h["Open"], "close": h["Close"],
-                "adj_close": h["Adj Close"], "volume": h["Volume"]}))
+                "adj_close": h["Adj Close"], "volume": h["Volume"],
+                "dividend": h.get("Dividends", 0.0), "split": h.get("Stock Splits", 0.0)}))
         out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=COLS)
         if self.raw_dir is not None:
             d = self.raw_dir / "prices" / date.today().isoformat()
@@ -75,4 +94,17 @@ def store_returns(con, rets: pd.DataFrame, as_of: datetime | None = None) -> int
     df = rets.assign(as_of=as_of or datetime.now())
     insert_df(con, "insert or replace into returns_monthly select month_end::DATE, symbol, ret, "
               "as_of from _df", df)
+    return len(df)
+
+
+def store_actions(con, daily: pd.DataFrame, downloaded_at: datetime) -> int:
+    """Dividends (per share) and splits (ratio, 0 = none) by ex-date; rebuilt on each refresh."""
+    con.execute("delete from corporate_actions")
+    if not {"dividend", "split"} <= set(daily.columns):
+        return 0
+    df = daily.drop_duplicates(["date", "ticker"]).fillna({"dividend": 0.0, "split": 0.0})
+    df = df[(df["dividend"] > 0) | (df["split"] > 0)].assign(dl=downloaded_at)
+    if len(df):
+        insert_df(con, "insert into corporate_actions select date::DATE, ticker, dividend, split, "
+                  "dl from _df", df)
     return len(df)

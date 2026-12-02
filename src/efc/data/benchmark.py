@@ -1,11 +1,12 @@
 """Benchmark: Nifty 100 TRI (niftyindices.com CSV). Proxy fallback: ^CNX100 price index."""
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from efc.data.prices import yahoo_history
 from efc.db import insert_df
 
 PROXY_TICKER = "^CNX100"
@@ -30,16 +31,34 @@ def monthly_benchmark(daily: pd.DataFrame) -> pd.DataFrame:
     return m.dropna(subset=["ret"]).reset_index(drop=True)
 
 
+def splice(tri: pd.DataFrame, proxy: pd.DataFrame) -> pd.DataFrame:
+    """TRI levels, extended past their last date with the proxy's daily returns."""
+    last = tri["date"].max()
+    tail = proxy[proxy["date"] >= last]
+    if len(tail) < 2 or tail["date"].iloc[0] != last:
+        return tri
+    ext = tail.iloc[1:].assign(level=tail["level"].iloc[1:] / tail["level"].iloc[0]
+                               * tri["level"].iloc[-1])
+    return pd.concat([tri, ext], ignore_index=True)
+
+
+def store_benchmark_daily(con, daily: pd.DataFrame, source: str, downloaded_at: datetime) -> None:
+    con.execute("delete from benchmark_daily")
+    insert_df(con, "insert into benchmark_daily select date::DATE, level, src, dl from _df",
+              daily.assign(src=source, dl=downloaded_at))
+
+
 def store_benchmark(con, monthly: pd.DataFrame, source: str, downloaded_at: datetime) -> None:
     con.execute("delete from benchmark")
     insert_df(con, "insert into benchmark select month_end::DATE, tri, ret, src, dl from _df",
               monthly.assign(src=source, dl=downloaded_at))
 
 
-def download_proxy(raw_dir: Path, day: str) -> Path:
-    import yfinance as yf
-
-    h = yf.Ticker(PROXY_TICKER).history(start="2006-01-01", auto_adjust=False).reset_index()
+def download_proxy(raw_dir: Path, day: str, through: date) -> Path:
+    h = yahoo_history(PROXY_TICKER, date(2006, 1, 1), through).reset_index()
+    h = h.dropna(subset=["Close"]) if "Close" in h else h
+    if h.empty:
+        raise RuntimeError("benchmark proxy download is empty")
     out = raw_dir / "benchmark" / day / "cnx100_price_proxy.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame({"Date": pd.to_datetime(h["Date"]).dt.strftime("%Y-%m-%d"),

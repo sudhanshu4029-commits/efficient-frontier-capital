@@ -84,10 +84,10 @@ def live_run_b(ts: str = typer.Option("", help="Decision time, ISO (default: now
     from pathlib import Path
 
     from efc.db import connect
+    from efc.live.calendar import now_ist
     from efc.live.jobs import weekly_b
-    from efc.live.scheduler import _now
 
-    run_ts = datetime.fromisoformat(ts) if ts else _now()
+    run_ts = datetime.fromisoformat(ts) if ts else now_ist()
     r = weekly_b(connect(), run_ts, track_repo=Path(repo) if repo else None)
     typer.echo(f"{r.status} {r.snapshot_path or ''}")
 
@@ -116,10 +116,11 @@ def live_push_pending(repo: str) -> None:
     """Publish every unpublished snapshot hash to the track-record repo (run on the host)."""
     from pathlib import Path
 
-    from efc.db import connect
+    from efc.config import get_settings
     from efc.live.hashlog import push_pending
 
-    for line in push_pending(connect(), Path(repo)):
+    s = get_settings()
+    for line in push_pending(s.path(s.live_dir) / "snapshots", Path(repo)):
         typer.echo(line)
 
 

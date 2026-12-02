@@ -8,4 +8,6 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev
 COPY config ./config
+ARG GIT_SHA=unknown
+ENV EFC_GIT_SHA=$GIT_SHA
 CMD ["efc", "--help"]

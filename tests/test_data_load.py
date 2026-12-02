@@ -56,3 +56,84 @@ def test_cap_weighted_panel_matches_tri(tmp_path, raw_dir):
     con = connect(tmp_path / "a.duckdb")
     refresh(con, raw_dir, download=False)
     assert panel_vs_benchmark(con) < 0.005
+
+
+def test_refresh_refuses_a_shrunken_download(tmp_path, raw_dir):
+    con = connect(tmp_path / "a.duckdb")
+    refresh(con, raw_dir, download=False)
+    n = con.execute("select count(*) from prices_daily").fetchall()[0][0]
+    new = raw_dir / "prices" / "2026-12-01"
+    new.mkdir()
+    d = pd.read_parquet(raw_dir / "prices" / "2026-11-30" / "prices.parquet")
+    d[d.ticker.isin(["TCS", "INFY"])].to_parquet(new / "prices.parquet")
+    with pytest.raises(RuntimeError, match="partial"):
+        refresh(con, raw_dir, download=False)
+    assert con.execute("select count(*) from prices_daily").fetchall()[0][0] == n
+
+
+def test_proxy_extends_an_old_tri_file(tmp_path, raw_dir):
+    new = raw_dir / "benchmark" / "2026-12-01"
+    new.mkdir()
+    tri = pd.read_csv(raw_dir / "benchmark" / "2026-11-30" / "tri.csv")
+    last = pd.to_datetime(tri["Date"], format="%d %b %Y").max()
+    days = pd.bdate_range(last, periods=3)
+    pd.DataFrame({"Date": days.strftime("%Y-%m-%d"), "Close": [100.0, 110.0, 121.0]}).to_csv(
+        new / "cnx100_price_proxy.csv", index=False)
+    con = connect(tmp_path / "a.duckdb")
+    out = refresh(con, raw_dir, download=False)
+    assert out["benchmark_source"] == "niftyindices_tri+proxy_tail"
+    lv = con.execute("select level from benchmark_daily order by date desc limit 3").df()["level"]
+    assert lv[0] / lv[2] == pytest.approx(1.21)
+    assert con.execute("select max(date) from benchmark_daily").fetchall()[0][0] == days[-1].date()
+
+
+def test_expected_close_is_the_last_finished_session():
+    from datetime import datetime
+
+    from efc.live.calendar import expected_close
+
+    assert expected_close(datetime(2026, 12, 2, 11, 0)) == date(2026, 12, 1)  # market still open
+    assert expected_close(datetime(2026, 12, 2, 18, 30)) == date(2026, 12, 2)
+    assert expected_close(datetime(2026, 12, 5, 12, 0)) == date(2026, 12, 4)  # Saturday
+
+
+def test_price_download_covers_the_session_and_nothing_after(monkeypatch, tmp_path):
+    """Yahoo's `end` is exclusive, and an open session comes back with a live price as close."""
+    import yfinance
+
+    from efc.data.prices import YFinanceSource
+
+    class T:
+        def __init__(self, t):
+            pass
+
+        def history(self, start, end, **k):
+            i = pd.bdate_range("2026-11-30", "2026-12-02", name="Date")
+            h = pd.DataFrame({"Open": 1.0, "Close": 1.0, "Adj Close": 1.0, "Volume": 1.0}, index=i)
+            return h[h.index < pd.Timestamp(end)]
+
+    monkeypatch.setattr(yfinance, "Ticker", T)
+    d = YFinanceSource().daily(["TCS"], date(2026, 11, 30), date(2026, 12, 1))
+    assert d["date"].max() == pd.Timestamp("2026-12-01")
+
+
+def test_benchmark_download_retries_a_flaky_empty_reply(monkeypatch, tmp_path):
+    import yfinance
+
+    from efc.data import benchmark, prices
+
+    calls = []
+
+    class T:
+        def __init__(self, t):
+            pass
+
+        def history(self, start, end, **k):
+            calls.append(end)
+            i = pd.bdate_range("2026-11-30", "2026-12-01", name="Date")
+            return pd.DataFrame({"Close": [1.0, 2.0]}, index=i) if len(calls) > 1 else pd.DataFrame()
+
+    monkeypatch.setattr(yfinance, "Ticker", T)
+    monkeypatch.setattr(prices, "RETRY_WAIT", 0)
+    p = benchmark.download_proxy(tmp_path, "2026-12-02", date(2026, 12, 1))
+    assert len(calls) == 2 and len(pd.read_csv(p)) == 2

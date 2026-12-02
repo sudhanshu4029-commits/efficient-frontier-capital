@@ -12,13 +12,16 @@ from efc.config import ROOT, get_settings
 
 
 def params_hash(settings=None) -> str:
+    from efc.data.load import MIN_COVERAGE
     from efc.portfolio import optimiser, strategy_b
 
     s = settings or get_settings()
     blob = {"limits": s.limits.model_dump(), "tau": s.tau, "window": s.window_months,
             "min_obs": s.min_obs_months, "costs": s.costs.model_dump(), "nav": s.nav_inr,
             "cash_buffer": s.cash_buffer, "lambda_floor": strategy_b.LAMBDA_FLOOR,
-            "prescreen": optimiser.PRESCREEN, "relax_order": optimiser.RELAX_ORDER}
+            "prescreen": optimiser.PRESCREEN, "relax_order": optimiser.RELAX_ORDER,
+            "covariance": "ledoit_wolf_unbalanced_v2", "month_flag": 0.50, "daily_flag": 0.35,
+            "turnover": "calendar_month_budget", "min_coverage": MIN_COVERAGE}
     return hashlib.sha256(json.dumps(blob, sort_keys=True).encode()).hexdigest()
 
 
@@ -56,6 +59,6 @@ def snapshot(con, book: str, ts: datetime, out_dir: Path | None = None,
            "params_hash": params_hash(s), "code_sha": code_sha(), **(extra or {})}
     out_dir.mkdir(parents=True, exist_ok=True)
     p = out_dir / f"{book}_{ts:%Y-%m-%d}.json"
-    p.write_text(json.dumps(doc, sort_keys=True, separators=(",", ":")), encoding="utf-8",
-                 newline="\n")
+    with p.open("x", encoding="utf-8", newline="\n") as f:  # never overwrite a snapshot
+        f.write(json.dumps(doc, sort_keys=True, separators=(",", ":")))
     return p

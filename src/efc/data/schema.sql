@@ -29,3 +29,5 @@ CREATE TABLE IF NOT EXISTS llm_usage (ts TIMESTAMP, tier VARCHAR, provider VARCH
 CREATE TABLE IF NOT EXISTS audit_log (ts TIMESTAMP, step VARCHAR, cycle_date DATE, inputs JSON, outputs JSON, status VARCHAR);
 CREATE TABLE IF NOT EXISTS live_snapshots (book VARCHAR, snap_date DATE, path VARCHAR, sha256 VARCHAR, pushed BOOLEAN, as_of TIMESTAMP);
 CREATE TABLE IF NOT EXISTS pending_orders (book VARCHAR, decision_ts TIMESTAMP, as_of DATE, target JSON, betas JSON, sectors JSON, adv JSON, waived JSON, status VARCHAR, created_at TIMESTAMP, settled_at TIMESTAMP);
+CREATE TABLE IF NOT EXISTS benchmark_daily (date DATE PRIMARY KEY, level DOUBLE, source VARCHAR, downloaded_at TIMESTAMP);
+CREATE TABLE IF NOT EXISTS corporate_actions (date DATE, symbol VARCHAR, dividend DOUBLE, split DOUBLE, downloaded_at TIMESTAMP);

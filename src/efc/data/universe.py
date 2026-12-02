@@ -83,9 +83,9 @@ def download_constituents(raw_dir: Path) -> Path:
     import httpx
 
     out = raw_dir / "nifty100" / date.today().isoformat() / "ind_nifty100list.csv"
-    out.parent.mkdir(parents=True, exist_ok=True)
     r = httpx.get(CONSTITUENTS_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=60,
                   follow_redirects=True)
     r.raise_for_status()
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(r.content)
     return out

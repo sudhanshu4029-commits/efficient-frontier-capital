@@ -1,5 +1,6 @@
 """DuckDB connection with the schema applied idempotently."""
 
+from contextlib import contextmanager
 from pathlib import Path
 
 import duckdb
@@ -46,3 +47,15 @@ def insert_df(con: duckdb.DuckDBPyConnection, sql: str, df, name: str = "_df") -
         cur.execute(sql)
     finally:
         cur.close()
+
+
+@contextmanager
+def transaction(con: duckdb.DuckDBPyConnection):
+    """All statements inside are committed together, or none of them."""
+    con.execute("begin transaction")
+    try:
+        yield con
+    except BaseException:
+        con.execute("rollback")
+        raise
+    con.execute("commit")

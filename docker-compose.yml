@@ -2,7 +2,10 @@
 # it is only attached to the shared network with `docker network connect efc-net ollama`.
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}   # GIT_SHA=$(git rev-parse HEAD) docker compose build
     image: efc-app
     environment:
       EFC_OLLAMA_URL: http://ollama:11434
