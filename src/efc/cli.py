@@ -191,3 +191,31 @@ def research_model(symbol: str) -> None:
 
     con = _open_db()
     typer.echo(str(build_company_model(con, symbol, load_assumptions(con, symbol))))
+
+
+report_app = typer.Typer(no_args_is_help=True)
+app.add_typer(report_app, name="report")
+
+
+@report_app.command("draft")
+def report_draft(kind: str, symbol: str) -> None:
+    """Draft initiation | memo | preview | review for a covered company."""
+    from efc.llm import gateway
+    from efc.research.reports import BLOCKS, draft_report
+
+    if kind not in BLOCKS:
+        raise typer.BadParameter(f"kind must be one of {', '.join(BLOCKS)}")
+    con = _open_db()
+    gateway.configure(con=con)
+    typer.echo(str(draft_report(con, kind, symbol)))
+
+
+@report_app.command("signoff")
+def report_signoff(path: str, by: str = typer.Option("Sudhanshu")) -> None:
+    """Mark a finished draft as signed off. It can't be regenerated after that."""
+    from pathlib import Path
+
+    from efc.research.reports import signoff
+
+    signoff(Path(path), by)
+    typer.echo(f"signed off by {by}")

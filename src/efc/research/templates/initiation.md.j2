@@ -1,0 +1,65 @@
+> {{ disclaimer }}
+
+# {{ f.company }} ({{ f.symbol }}): initiation of coverage
+
+{{ as_of }} · sector {{ f.sector }} · draft for the analyst to edit
+
+## Thesis
+{{ t.thesis }}
+
+{{ prose.thesis_narrative }}
+
+## Business
+{{ prose.business }}
+
+## Industry
+{{ prose.industry }}
+
+## Financials
+
+| {{ f.annual.fy }}, Rs crore | |
+|---|---|
+| Revenue | {{ f.annual.revenue_cr }} ({{ f.annual.revenue_growth }} on the year before) |
+| EBITDA margin | {{ f.annual.ebitda_margin }} |
+| Net profit | {{ f.annual.pat_cr }} |
+| Return on equity | {{ f.annual.roe }} |
+| Net debt (negative = net cash) | {{ f.annual.net_debt_cr }} |
+
+## Valuation
+Five-year free cash flow model at a WACC of {{ f.annual.wacc }} (beta {{ f.annual.beta }}). The value range and all assumptions are in the private company model.
+
+## Where I differ from the market
+{{ t.variant_view }}
+
+## Catalysts
+{% for c in t.catalysts %}
+- {{ c.date }}: {{ c.description }}
+{% else %}
+- None recorded yet
+{% endfor %}
+
+## Risks
+{% for r in t.risks %}
+- {{ r }}
+{% endfor %}
+
+{{ prose.risks_narrative }}
+
+## Kill criteria (what would make me wrong)
+{% for k in t.kill_criteria %}
+- {{ k.item }} {{ k.op }} {{ k.value }} for {{ k.periods }} quarter(s) in a row
+{% else %}
+- None recorded yet
+{% endfor %}
+
+{% if f.quotes %}
+## From the filings
+{% for q in f.quotes %}
+> {{ q.quote }} ({{ q.source }})
+
+{% endfor %}
+{% endif %}
+
+---
+
+{{ disclaimer }}

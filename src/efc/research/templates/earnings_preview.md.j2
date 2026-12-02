@@ -1,0 +1,51 @@
+> {{ disclaimer }}
+
+# {{ f.company }} ({{ f.symbol }}): earnings preview
+
+{{ as_of }} · sector {{ f.sector }} · draft for the analyst to edit
+
+## What to watch
+{{ prose.what_to_watch }}
+
+## KPIs I watch
+{% for k in t.kpis %}
+- {{ k.name }}: {{ k.item }} should stay {{ "at or above" if k.direction == "up" else "at or below" }} {{ k.threshold }}
+{% else %}
+- None recorded yet
+{% endfor %}
+
+## Catalysts
+{% for c in t.catalysts %}
+- {{ c.date }}: {{ c.description }}
+{% else %}
+- None recorded yet
+{% endfor %}
+
+## Starting point
+
+Latest filed results: {{ f.quarter.quarter }}
+
+| Rs crore | Actual | My estimate | vs estimate | vs last quarter | vs last year |
+|---|---|---|---|---|---|
+{% for r in f.quarter.rows %}
+| {{ r.item }} | {{ r.actual_cr }} | {{ r.estimate_cr }} | {{ r.vs_estimate }} | {{ r.vs_last_quarter }} | {{ r.vs_last_year }} |
+{% endfor %}
+
+## Kill criteria (what would make me wrong)
+{% for k in t.kill_criteria %}
+- {{ k.item }} {{ k.op }} {{ k.value }} for {{ k.periods }} quarter(s) in a row
+{% else %}
+- None recorded yet
+{% endfor %}
+
+{% if f.quotes %}
+## From the filings
+{% for q in f.quotes %}
+> {{ q.quote }} ({{ q.source }})
+
+{% endfor %}
+{% endif %}
+
+---
+
+{{ disclaimer }}

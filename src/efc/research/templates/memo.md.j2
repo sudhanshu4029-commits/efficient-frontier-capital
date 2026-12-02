@@ -1,0 +1,79 @@
+> {{ disclaimer }}
+
+# {{ f.company }} ({{ f.symbol }}): investment memo
+
+{{ as_of }} · sector {{ f.sector }} · draft for the analyst to edit
+
+## Thesis
+{{ t.thesis }}
+
+{{ prose.thesis_narrative }}
+
+## Variant view
+{{ t.variant_view }}
+
+## Numbers
+
+| {{ f.annual.fy }}, Rs crore | |
+|---|---|
+| Revenue | {{ f.annual.revenue_cr }} ({{ f.annual.revenue_growth }} on the year before) |
+| EBITDA margin | {{ f.annual.ebitda_margin }} |
+| Net profit | {{ f.annual.pat_cr }} |
+| Return on equity | {{ f.annual.roe }} |
+| Net debt (negative = net cash) | {{ f.annual.net_debt_cr }} |
+
+Latest filed results: {{ f.quarter.quarter }}
+
+| Rs crore | Actual | My estimate | vs estimate | vs last quarter | vs last year |
+|---|---|---|---|---|---|
+{% for r in f.quarter.rows %}
+| {{ r.item }} | {{ r.actual_cr }} | {{ r.estimate_cr }} | {{ r.vs_estimate }} | {{ r.vs_last_quarter }} | {{ r.vs_last_year }} |
+{% endfor %}
+
+## Valuation
+Five-year free cash flow model at a WACC of {{ f.annual.wacc }} (beta {{ f.annual.beta }}). The value range and all assumptions are in the private company model.
+
+## Catalysts
+{% for c in t.catalysts %}
+- {{ c.date }}: {{ c.description }}
+{% else %}
+- None recorded yet
+{% endfor %}
+
+## KPIs I watch
+{% for k in t.kpis %}
+- {{ k.name }}: {{ k.item }} should stay {{ "at or above" if k.direction == "up" else "at or below" }} {{ k.threshold }}
+{% else %}
+- None recorded yet
+{% endfor %}
+
+## Risks
+{% for r in t.risks %}
+- {{ r }}
+{% endfor %}
+
+{{ prose.risks_narrative }}
+
+## Kill criteria (what would make me wrong)
+{% for k in t.kill_criteria %}
+- {{ k.item }} {{ k.op }} {{ k.value }} for {{ k.periods }} quarter(s) in a row
+{% else %}
+- None recorded yet
+{% endfor %}
+
+## Proposed view
+| Expected excess return (q) | Confidence | Probability it is right | Horizon (months) |
+|---|---|---|---|
+| {{ view.q }} | {{ view.confidence }} | {{ view.p_hit }} | {{ view.horizon_months }} |
+
+{% if f.quotes %}
+## From the filings
+{% for q in f.quotes %}
+> {{ q.quote }} ({{ q.source }})
+
+{% endfor %}
+{% endif %}
+
+---
+
+{{ disclaimer }}
