@@ -268,6 +268,21 @@ def research_check() -> None:
         typer.echo(f"{a.symbol} {a.kind}: {a.detail}")
 
 
+backtest_app = typer.Typer(no_args_is_help=True)
+app.add_typer(backtest_app, name="backtest")
+
+
+@backtest_app.command("ablation")
+def backtest_ablation() -> None:
+    """Compare index, theory and momentum, and rewrite the tables in backtests/."""
+    from efc.backtest.ablation import run_all
+    from efc.config import get_settings
+
+    s = get_settings()
+    for p in run_all(s.path(s.db_path)):
+        typer.echo(p)
+
+
 eval_app = typer.Typer(no_args_is_help=True)
 app.add_typer(eval_app, name="eval")
 

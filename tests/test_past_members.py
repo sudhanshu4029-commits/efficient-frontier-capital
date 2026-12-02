@@ -78,3 +78,20 @@ def test_sessions_just_after_the_cut_are_complete_too(past, tmp_path):
     end = con.execute("select max(date) from prices_daily where symbol = 'ITC'").fetchall()[0][0]
     after = con.execute("select min(date) from prices_daily where date > ?", [end]).fetchall()[0][0]
     assert session_complete(con, after)
+
+
+def test_past_names_do_not_hide_a_partial_download(past, tmp_path):
+    raw, _ = past
+    con = connect(tmp_path / "x.duckdb")
+    refresh(con, raw, download=False)
+    f = raw / "prices" / "2026-11-30" / "prices.parquet"
+    d = pd.read_parquet(f)
+    names = sorted(d.ticker.unique())
+    con.execute("insert into past_universe select 'OLD' || i, 'X', now() from range(200) t(i)")
+    con.execute("insert into prices_daily (symbol, date, close) select 'OLD' || i, '2020-01-01', 1 from range(200) t(i)")
+    d[d.ticker.isin(names[: len(names) // 2])].to_parquet(f)
+    old = pd.read_parquet(raw / "past_members" / "2026-11-30" / "prices.parquet")
+    more = [old.assign(ticker=f"OLD{i}") for i in range(200)]
+    pd.concat([old, *more]).to_parquet(raw / "past_members" / "2026-11-30" / "prices.parquet")
+    with pytest.raises(RuntimeError, match="partial"):
+        refresh(con, raw, download=False)

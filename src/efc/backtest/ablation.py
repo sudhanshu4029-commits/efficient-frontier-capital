@@ -2,6 +2,8 @@
 identical costs and limits, then the checks that keep the answer honest."""
 
 import json
+import shutil
+import tempfile
 from datetime import date, datetime
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from efc.backtest.deflated import deflated_sharpe
 from efc.backtest.walkforward import run_strategy
 from efc.config import ROOT
 from efc.data.membership import membership_mode
+from efc.db import connect, write_lock
 from efc.performance.bootstrap import sharpe_ci
 from efc.performance.measures import measures
 from efc.quant.factor_model import COLS, four_factor
@@ -76,7 +79,7 @@ def ablation_table(df: pd.DataFrame, out_dir: Path = OUT, n_trials: int | None =
         row = {"window": window, "book": book, "growth_of_1": d["nav_net"].iloc[-1], **m}
         row |= {"sharpe_lo": lo, "sharpe_hi": hi, "deflated_sharpe": dsr, "n_trials": n}
         if book == "A":  # the index against itself: these are rounding noise
-            row |= dict.fromkeys(("jensen_alpha", "t_alpha", "info_ratio", "deflated_sharpe"))
+            row |= dict.fromkeys(("jensen_alpha", "t_alpha", "info_ratio"))
         rows.append(row)
     out_dir.mkdir(parents=True, exist_ok=True)
     p = out_dir / "ablation_table.csv"
@@ -132,11 +135,14 @@ def leakage_audit(con, out_dir: Path = OUT, backtest_views: list[dict] | None = 
         "",
         f"**Result: {'FAIL' if late else 'PASS'}**",
         "",
-        f"- Views used by live decisions: {len(live)}; by backtest decisions: {len(back)}.",
-        f"- Views not older than the decision that used them: {len(late)}.",
+        f"- Views used by live decisions: {len(live)}. Views not older than the decision "
+        f"that used them: {len(late)}.",
+        f"- Backtest decisions used {len(back)} momentum views. These are computed at the "
+        "decision, so their time stamp proves nothing. The test in the last line covers them.",
         f"- Index membership: `{membership_mode(con)}`.",
         f"- Variants run so far (docs/variants.csv): {trial_count()}.",
-        "- Look-ahead in prices is covered by `test_poison_future_no_lookahead`.",
+        "- Look-ahead in prices: `test_poison_future_no_lookahead` corrupts all future data and "
+        "checks that the past results of books B and C do not change.",
         "",
     ]
     lines += [f"- LATE: book {u['book']}, view {u['id']}" for u in late]
@@ -146,3 +152,23 @@ def leakage_audit(con, out_dir: Path = OUT, backtest_views: list[dict] | None = 
     if late:
         raise LeakageError(f"{len(late)} views were not older than their decision; see {p}")
     return p
+
+
+def run_all(db: Path, out_dir: Path = OUT, windows=None) -> list[Path]:
+    """The whole comparison, on a copy of the database so the live one is never held or changed."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        copy = Path(tmp) / "copy.duckdb"
+        with write_lock(wait_s=150):
+            shutil.copy(db, copy)
+        con = connect(copy)
+        try:
+            df = run_ablation(con, windows)
+            used = df.attrs.pop("views")
+            factors = con.execute("select * from factors").df()
+            return [
+                ablation_table(df, out_dir),
+                factor_check(df, factors, out_dir),
+                leakage_audit(con, out_dir, used),
+            ]
+        finally:
+            con.close()

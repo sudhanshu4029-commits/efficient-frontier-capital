@@ -46,11 +46,17 @@ def _stamp(folder: Path) -> datetime:
 
 
 def needed_symbols(con) -> set[str]:
-    """Names some book holds or is about to buy: their prices must survive every refresh."""
+    """Names some book holds or is about to buy, or a view is about: their prices must survive every
+    refresh, or the scorecard would lose the views on companies that leave the index."""
     held = con.execute("select distinct symbol from positions p where qty > 0 and date = "
                        "(select max(date) from cash c where c.book = p.book)").fetchall()
     pending = con.execute("select target from pending_orders where status = 'pending'").fetchall()
-    return {r[0] for r in held} | {s for (t,) in pending if t for s in json.loads(t)}
+    stored = con.execute("select long, short from views where status <> 'rejected'").fetchall()
+    used = con.execute("select payload from cycle_steps where step = 'CONSTRUCT'").fetchall()
+    sides = [*stored, *((v["long"], v["short"]) for (p,) in used
+                        for v in json.loads(p).get("views", []))]
+    viewed = {s for long, short in sides for s in [*(long or []), *(short or [])]}
+    return {r[0] for r in held} | {s for (t,) in pending if t for s in json.loads(t)} | viewed
 
 
 def _carry_over(con, raw: pd.DataFrame, needed: set[str]) -> tuple[pd.DataFrame, list[str]]:
@@ -146,7 +152,10 @@ def _benchmark_daily(raw_dir: Path) -> tuple[pd.DataFrame, str, datetime] | None
 
 
 def _check_not_partial(con, daily: pd.DataFrame) -> None:
-    old = con.execute("select count(distinct symbol) from prices_daily").fetchall()[0][0]
+    """`daily` is the download without past members, which never change and would hide a loss."""
+    old = con.execute("select count(distinct symbol) from prices_daily where symbol not in "
+                      "(select symbol from past_universe) or symbol in "
+                      "(select symbol from universe)").fetchall()[0][0]
     new = daily["ticker"].nunique()
     if new < MIN_COVERAGE * old:
         raise RuntimeError(f"partial price download: {new} symbols, database has {old}; "
@@ -163,11 +172,11 @@ def refresh(con, raw_dir: Path, download: bool = True, through: date | None = No
     pfile = max(pfold.glob("*.parquet"), key=lambda p: p.stat().st_mtime)
     raw, out["carried_over"] = _carry_over(con, pd.read_parquet(pfile), needed_symbols(con))
     raw = nse_daily.apply_prices(raw, raw_dir)
+    _check_not_partial(con, complete_rows(raw))
     past = _latest(raw_dir, "past_members")
     if past:  # after the NSE files, which would otherwise bring past names up to today
         raw = merge_past(raw, pd.read_parquet(past / "prices.parquet"))
     daily = complete_rows(raw)
-    _check_not_partial(con, daily)
     uni = _latest(raw_dir, "nifty100")
     cons = load_constituents(uni / "ind_nifty100list.csv")
     store_universe(con, cons, _stamp(uni))

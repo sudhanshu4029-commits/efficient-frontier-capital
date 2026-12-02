@@ -4,7 +4,7 @@ A member on date d satisfies from_date <= d < to_date (to_date NULL = still a me
 Without a changes file the mode is `current_only` (survivorship bias, see README Limitations).
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 
@@ -26,7 +26,8 @@ def _intervals(
         if c.action == "include":
             if c.symbol not in still:
                 gaps.append(f"{c.symbol} joined {c.date} and its exit is missing")
-                still[c.symbol] = later[c.date]
+                # With no later review, today's list decides: it left before the last few sessions.
+                still[c.symbol] = later[c.date] or date.today() - timedelta(days=7)
             done.append((c.symbol, c.date, still.pop(c.symbol)))
         elif c.action == "exclude":
             if c.symbol in still:

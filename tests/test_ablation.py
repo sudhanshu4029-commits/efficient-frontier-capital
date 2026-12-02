@@ -95,3 +95,15 @@ def test_only_variants_that_were_run_count_as_trials(tmp_path):
     p = tmp_path / "v.csv"
     p.write_text("date,variant,book,start,end,change,status\nx,B1,B,a,b,c,run\nx,C1,C,a,b,c,run\nx,D1,D,a,b,c,not run\nx,A,A,a,b,c,run\n")
     assert trial_count(p) == 2
+
+
+def test_ablation_command_writes_everything_from_a_copy(con, tmp_path, monkeypatch):
+    from efc.backtest import ablation
+
+    con.execute("insert into factors select month_end, 0.01 * random(), random() / 50, random() / 50, random() / 50, 't', now() from rf")
+    con.close()
+    db = tmp_path / "a.duckdb"
+    before = db.read_bytes()
+    paths = ablation.run_all(db, tmp_path / "out", WIN)
+    assert [p.name for p in paths] == ["ablation_table.csv", "factor_check.csv", "audit.md"] and all(p.exists() for p in paths)
+    assert db.read_bytes() == before

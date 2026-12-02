@@ -68,11 +68,12 @@ def test_strategy_b_runs_after_costs(con):
     assert b["status"].isin(["optimal", "relaxed", "held"]).all()
 
 
-def test_poison_future_no_lookahead(con, tmp_path):
-    clean = run_strategy(con, "B", start=date(2018, 1, 31), end=date(2019, 6, 30))
+@pytest.mark.parametrize("book", ["B", "C"])
+def test_poison_future_no_lookahead(con, book):
+    clean = run_strategy(con, book, start=date(2018, 1, 31), end=date(2019, 6, 30))
     con.execute("update returns_monthly set ret = 'NaN'::DOUBLE where month_end > '2019-06-30'")
     con.execute("update prices_daily set close = 'NaN'::DOUBLE, open = 'NaN'::DOUBLE, adj_close = 'NaN'::DOUBLE, volume = 'NaN'::DOUBLE where date > '2019-06-30'")
     con.execute("update benchmark set ret = 'NaN'::DOUBLE where month_end > '2019-06-30'")
-    poisoned = run_strategy(con, "B", start=date(2018, 1, 31), end=date(2019, 6, 30))
+    poisoned = run_strategy(con, book, start=date(2018, 1, 31), end=date(2019, 6, 30))
     assert np.isfinite(poisoned[["nav_gross", "nav_net"]].values).all()
     pd.testing.assert_frame_equal(clean, poisoned)

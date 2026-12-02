@@ -32,3 +32,12 @@ def test_current_only(con):
     build_membership(con, CURRENT, None, start=date(2012, 1, 1))
     assert members_on(date(2013, 1, 31), con) == ["AAA", "BBB", "NEWCO"]
     assert membership_mode(con) == "current_only"
+
+
+def test_a_name_missing_from_todays_list_is_not_a_member_today(con):
+    """It joined at the newest review and then left without a row in the changes file."""
+    today = date.today()
+    last = pd.DataFrame({"date": [date(2016, 3, 31), date(2025, 9, 30)], "symbol": ["NEWCO", "GONE"], "action": ["include", "include"]})
+    build_membership(con, CURRENT, last, start=date(2012, 1, 1))
+    assert members_on(today, con) == sorted(CURRENT["symbol"])
+    assert "GONE" in members_on(date(2025, 12, 31), con)

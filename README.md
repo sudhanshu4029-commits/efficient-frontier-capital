@@ -10,7 +10,7 @@ A paper-traded Nifty 100 fund run like a real investment firm. I (the analyst) a
 Data layer, theory core, paper broker and live clock are built. Theory-only fund (strategy B) goes live on paper at the 31 Dec 2026 close.
 
 ## Results so far
-After costs, the theory-only book trailed the Nifty 100 in the backtests. Adding momentum helped over 2012–2026 and hurt over 2023–2026, and its long-run lead disappears once the index's missing dividends are estimated. Nothing passes the test for luck. The AI and human books have no backtest and are judged live. Full note: [`backtests/results.md`](backtests/results.md).
+After costs, the theory-only book trailed the Nifty 100 in the backtests. Adding momentum helped over 2012–2026 and hurt over 2023–2026, and its long-run lead disappears once the index's missing dividends are estimated. No lead over the index is distinguishable from luck. The AI and human books have no backtest and are judged live. Full note: [`backtests/results.md`](backtests/results.md).
 
 ## Folder map
 | Path | What's there |
@@ -26,6 +26,7 @@ Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.1
 
 ## Running the live clock
 - `GIT_SHA=$(git rev-parse HEAD) docker compose build app`, then `docker compose --profile live up -d`. `scheduler` refreshes data each evening, decides books B, C and H once a week and fills at the next open. `desks` reads filings through the day and decides books E and HE; it signs in to the Claude plan with a token made by `claude setup-token` (see `.env.example`); there is no API key.
+- `uv run efc backtest ablation` re-runs the comparison in `backtests/` on a copy of the database (about two minutes).
 - `uv run efc live rehearse` runs one full cycle for every book on a copy of the database.
 - The containers and the `efc` commands share a lock file (`data/efc.duckdb.lock`), so they never write the database at the same time.
 - `uv run efc live push-pending <track-record clone>` publishes new snapshot hashes. It reads files only, so the scheduler can stay up.
@@ -33,8 +34,8 @@ Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.1
 ## Limitations
 _Filled in as the build goes._
 
-- **The benchmark leaves out dividends** (a price index stands in for the Nifty 100 total-return index), while the books include them. Comparisons flatter the books by roughly 1.2–1.5% a year.
-- **Survivorship bias (mostly removed):** backtests use the Nifty 100 members of each date, rebuilt from NSE's index releases since 2012 (99 to 105 names a month; 12 changes whose release I could not find are bridged at the next review). Ten former members that merged or were delisted (among them HDFC, Cairn, Mindtree, Reliance Capital and Jaiprakash Associates) have no price history in the free source, so a backtest can never hold them. Using past members took strategy B's 2012–2026 result from 4.43x to 4.14x after costs.
+- **The benchmark leaves out dividends** (a price index stands in for the Nifty 100 total-return index), while the books include them. Comparisons flatter the books by roughly 1.2–1.5% a year, and the scorecard slightly favours positive views on single stocks.
+- **Survivorship bias (mostly removed):** backtests use the Nifty 100 members of each date, rebuilt from NSE's index releases since 2012 (100 to 105 names at each month-end; the 15 changes with an empty company column were read by hand from scanned releases; 12 changes whose release I could not find are bridged at the next review). Ten former members that merged or were delisted (among them HDFC, Cairn, Mindtree, Reliance Capital and Jaiprakash Associates) have no price history in the free source, so a backtest can never hold them. Using past members took strategy B's 2012–2026 result from 4.43x to 4.14x after costs.
 - **Market-cap weights** (for the equilibrium Π) use today's shares outstanding × historical prices, so past weights ignore buybacks, issues and free-float changes.
 - **Backtest fills:** the monthly backtest assumes trades at the decision month-end close (weights earn the whole next month). The live book fills at the next open through the paper broker, so the backtest is mildly optimistic on timing.
 - **Realised returns use the data as stored:** flagged months (|monthly| > 50% or a one-day jump > 35%) are kept out of estimation, but a backtest still earns them, since the price source is split- and bonus-adjusted and most flags are genuine moves. Any confirmed bad row must be corrected in `data/raw/`, not skipped.

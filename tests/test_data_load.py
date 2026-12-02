@@ -172,3 +172,12 @@ def test_download_list_includes_held_and_pending_names(tmp_path):
     con.execute("insert into positions values ('B', '2026-01-01', 'OLD', 5, 1, 5, now()), ('B', '2026-01-02', 'HELD', 5, 1, 5, now())")
     con.execute("insert into pending_orders (book, target, status) values ('B', '{\"NEXT\": 0.1}', 'pending'), ('B', '{\"DONE\": 0.1}', 'settled')")
     assert needed_symbols(con) == {"HELD", "NEXT"}
+
+
+def test_prices_of_names_in_views_are_kept_for_the_scorecard(tmp_path):
+    from efc.data.load import needed_symbols
+
+    con = connect(tmp_path / "v.duckdb")
+    con.execute("insert into views (id, long, short, status) values ('a', ['LNG'], ['SHT'], 'superseded'), ('b', ['NO'], [], 'rejected')")
+    con.execute("insert into cycle_steps values ('2026-12-31', 'CONSTRUCT', 'C', 'ok', '{\"views\": [{\"long\": [\"MOM\"], \"short\": [\"LOW\"]}]}', now())")
+    assert needed_symbols(con) == {"LNG", "SHT", "MOM", "LOW"}

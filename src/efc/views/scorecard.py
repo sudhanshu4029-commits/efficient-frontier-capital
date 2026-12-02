@@ -15,6 +15,7 @@ from efc.quant.scl import run_scl
 from efc.views.schema import View
 from efc.views.store import COLS, row_to_view
 
+MAX_GAP_DAYS = 10  # between the last price all names share and the end of the horizon
 BUCKETS = ((0.0, 0.5), (0.5, 0.6), (0.6, 0.7), (0.7, 0.8), (0.8, 1.0))
 
 
@@ -46,7 +47,8 @@ def _closes(con, names: list[str], a: date, b: date) -> pd.DataFrame:
 
 
 def resolve_views(con, as_of: date) -> pd.DataFrame:
-    """One row per finished view: realised return and whether it was a hit."""
+    """One row per finished view: realised return and whether it was a hit. A view that can't be
+    scored because a name has no prices to the end (a merger, say) has no realised return."""
     betas: dict[date, pd.Series] = {}
     out = []
     for v, withdrawn in _views(con):
@@ -57,8 +59,15 @@ def resolve_views(con, as_of: date) -> pd.DataFrame:
             continue
         first = v.as_of.date() + timedelta(days=v.as_of.time() >= MARKET_CLOSE)
         px = _closes(con, [*v.long, *v.short], first, end).dropna()
-        if len(px) < 2 or {*v.long, *v.short} - set(px.columns):
-            continue  # no price for a name: shown as unscored by the caller's count
+        who = {"id": v.id, "source_type": v.source_type, "analyst": v.analyst}
+        who |= {"q": v.q, "p_hit": v.p_hit}
+        gap = timedelta(days=MAX_GAP_DAYS)
+        missing = len(px) == 0 or bool({*v.long, *v.short} - set(px.columns))
+        if missing or px.index[-1].date() < end - gap or px.index[0].date() > first + gap:
+            out.append(who | {"start": first, "end": end, "realised": None, "hit": None})
+            continue
+        if len(px) < 2:
+            continue  # withdrawn before a full session: nothing to score
         r = px.iloc[-1] / px.iloc[0] - 1
         a, b = px.index[0].date(), px.index[-1].date()
         if v.kind == "relative":
@@ -85,12 +94,8 @@ def resolve_views(con, as_of: date) -> pd.DataFrame:
             fair = rf + beta * (lv[1] / lv[0] - 1 - rf)
             realised = (r[v.long] - fair).mean()
         out.append(
-            {
-                "id": v.id,
-                "source_type": v.source_type,
-                "analyst": v.analyst,
-                "q": v.q,
-                "p_hit": v.p_hit,
+            who
+            | {
                 "start": a,
                 "end": b,
                 "realised": float(realised),
@@ -102,14 +107,17 @@ def resolve_views(con, as_of: date) -> pd.DataFrame:
 
 def score_views(con, as_of: date) -> pd.DataFrame:
     """Per source and analyst: count, hit rate, Brier score on p_hit, mean q and mean realised, and
-    per p_hit bucket the count and the share that hit (the calibration curve)."""
+    per p_hit bucket the count and the share that hit (the calibration curve). `unscored` counts
+    finished views that could not be measured."""
     r = resolve_views(con, as_of)
     if r.empty:
         return pd.DataFrame()
     rows = {}
-    for key, g in r.groupby(["source_type", "analyst"]):
+    for key, every in r.groupby(["source_type", "analyst"]):
+        g = every[every["realised"].notna()].astype({"realised": float, "hit": float})
         row = {
             "n": len(g),
+            "unscored": len(every) - len(g),
             "hit_rate": g["hit"].mean(),
             "brier": ((g["p_hit"] - g["hit"]) ** 2).mean(),
             "mean_q": g["q"].mean(),

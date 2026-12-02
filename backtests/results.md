@@ -6,7 +6,7 @@ Written 3 December 2026, before any live decision. Numbers come from `ablation_t
 
 ## Short answer
 
-Not so far. The theory-only book trailed the Nifty 100 in both periods. Adding a momentum view helped over 2012–2026 and hurt over 2023–2026. Its long-run lead over the index disappears once the index is given an estimate of the dividends it is missing. No result is statistically distinguishable from luck. The AI and human books have no backtest; they will be judged on the live record from 31 December 2026.
+Not so far. The theory-only book trailed the Nifty 100 in both periods. Adding a momentum view helped over 2012–2026 and hurt over 2023–2026. Its long-run lead over the index disappears once the index is given an estimate of the dividends it is missing. No lead over the index is statistically distinguishable from luck. The AI and human books have no backtest; they will be judged on the live record from 31 December 2026.
 
 ## Question
 
@@ -23,7 +23,7 @@ Starting from the index, does each added layer improve the result after costs?
 
 - Decisions at each month-end use only data up to that day. The weights earn the next month's return.
 - Same limits, same cost model and same index members for B and C. Members are those of each date, not today's.
-- Windows, parameters and the way trials are counted were written in `docs/decisions.md` before C was run. B's results were already known then.
+- Windows, parameters and the way trials are counted were written in `docs/decisions.md` before C was run on real data. B's results were already known then. They were committed together with the code, and the results in a later commit.
 
 ## Results after costs
 
@@ -36,9 +36,9 @@ Starting from the index, does each added layer improve the result after costs?
 | Information ratio | | −0.36 | 0.18 | | −0.25 | −0.45 |
 | Maximum drawdown | −29% | −33% | −26% | −16% | −15% | −22% |
 | Monthly turnover | | 4.8% | 22.1% | | 3.3% | 19.7% |
-| Deflated Sharpe | | 0.47 | 0.73 | | 0.26 | 0.19 |
+| Deflated Sharpe | 0.63 | 0.47 | 0.73 | 0.30 | 0.26 | 0.19 |
 
-**The index is understated.** A is a price index without dividends, while B and C are built from dividend-adjusted prices. With an assumed yield of 1.2–1.5% a year, A would end near 6.4–6.6 over 2012–2026 and near 1.55–1.57 over 2023–2026, ahead of both books in both windows. This is an estimate, not the Nifty 100 total-return index, and it makes every alpha and information ratio above too generous.
+**The index is understated.** A is a price index without dividends, while B and C are built from dividend-adjusted prices. With an assumed yield of 1.2–1.5% a year, A would end near 6.4–6.6 over 2012–2026 and near 1.55–1.57 over 2023–2026, ahead of B in both windows and of C in the second, and level with or ahead of C over 2012–2026. This is an estimate, not the Nifty 100 total-return index, and it makes every alpha and information ratio above too generous.
 
 **Costs matter for C.** Before costs it grew to 7.22; trading about a fifth of the book each month took that down to 6.34.
 
@@ -57,11 +57,11 @@ No alpha differs from zero. C is a large-cap market portfolio with a small momen
 
 ## Was it luck?
 
-The deflated Sharpe ratio is the probability that the true Sharpe ratio is above what the best of several worthless strategies would show by chance. Five variants were run (`docs/variants.csv`). The usual bar is 0.95. The best result here is 0.73, so none passes.
+The deflated Sharpe ratio is the probability that the true Sharpe ratio is above what the best of several worthless strategies would show by chance. Five variants were run (`docs/variants.csv`). The usual bar is 0.95. The best result here is 0.73, so none passes. The test is against cash, not the index, and the index itself scores 0.63, so most of C's 0.73 is the market's own return. Whether a book beats the index rests on its alpha and information ratio above, and neither is convincing.
 
 ## Leakage audit
 
-PASS. All 225 views used in the backtests were older than the decisions that used them. No live decision exists yet. A separate test corrupts all future data and checks that past results do not change.
+PASS, with a limit on what that shows. The audit checks that every stored view was entered before the decision that used it, and no live decision exists yet. The 225 momentum views in the backtests are computed at the decision itself, so their time stamps prove nothing. Look-ahead there is covered by a test that corrupts all future data and checks that the past results of books B and C do not change.
 
 ## Why the AI books have no backtest
 
@@ -74,6 +74,7 @@ Nothing yet. The first decisions are due on the evening of 31 December 2026. Vie
 ## Limits of this evidence
 
 - Ten former index members have no price history in the free source, so some survivorship bias remains.
+- The first index change I have is from September 2012, so January to August 2012 uses the list as it stood just before it.
 - Past market weights use today's share counts.
 - The backtest trades at the month-end close; the live book trades at the next open, which is harder.
 - 2026 risk-free rates repeat December 2025's.

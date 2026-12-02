@@ -84,3 +84,20 @@ def test_momentum_views_are_scored_from_the_decisions_that_used_them(con):
     for book in ("C", "E"):
         con.execute("insert into cycle_steps values ('2020-06-01', 'CONSTRUCT', ?, 'ok', ?, now())", [book, json.dumps({"views": [v.model_dump(mode="json")]})])
     assert score_views(con, END).loc[("quant", "momentum_12_1"), "n"] == 1
+
+
+def test_view_with_a_name_whose_prices_stop_is_counted_as_unscored(con):
+    save_view(con, _view())
+    save_view(con, _view(long=["S03"], short=["S04"]))
+    save_view(con, _view(long=["S05"], short=["S06"]))
+    con.execute("delete from prices_daily where symbol = 'S03'")
+    con.execute("delete from prices_daily where symbol = 'S06' and date > '2020-06-20'")
+    r = score_views(con, END).loc[("human", "S")]
+    assert (r["n"], r["unscored"]) == (1, 2)
+
+
+def test_a_source_with_nothing_scorable_still_shows(con):
+    save_view(con, _view())
+    con.execute("delete from prices_daily where symbol = 'S02'")
+    r = score_views(con, END).loc[("human", "S")]
+    assert (r["n"], r["unscored"]) == (0, 1)
