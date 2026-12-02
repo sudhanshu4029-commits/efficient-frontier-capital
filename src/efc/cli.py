@@ -232,6 +232,16 @@ def report_draft(kind: str, symbol: str) -> None:
     typer.echo(str(draft_report(con, kind, symbol)))
 
 
+@report_app.command("pack")
+def report_pack(month: str) -> None:
+    """The committee's workbook for a month (YYYYMM), with the textbook charts."""
+    from efc.interfaces import store
+    from efc.interfaces.excel_pack import excel_pack
+
+    con = store.open_read_only(store.source(refresh=True)[0])
+    typer.echo(str(excel_pack(con, month)))
+
+
 @report_app.command("signoff")
 def report_signoff(path: str, by: str = typer.Option("Sudhanshu")) -> None:
     """Mark a finished draft as signed off. It can't be regenerated after that."""

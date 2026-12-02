@@ -184,17 +184,23 @@ def prepare(clock=now_ist) -> None:
 
 
 def monthly() -> None:
-    """Runs daily, works if the month's factsheets are missing: a PC that was off catches up."""
+    """Runs daily, works if the month's reports are missing: a PC that was off catches up."""
     import pandas as pd
 
+    from efc.interfaces import excel_pack
     from efc.performance.factsheet import monthly_pack
 
     today, s = now_ist().date(), get_settings()
-    month = (pd.Timestamp(today) - pd.offsets.MonthEnd(1)).strftime("%Y%m")
+    end = pd.Timestamp(today) - pd.offsets.MonthEnd(1)
+    month = end.strftime("%Y%m")
     made = list(s.path(s.reports_dir).glob(f"factsheet_*_{month}.html"))
     if today >= first_trading_day(today) and not made:
         for p in _with_db(lambda con: monthly_pack(con, today)):
             alerts.send(f"Factsheet ready: {p.name}")
+    due = today >= first_trading_day(today) and end.date() >= s.live_start.date()
+    if due and not (s.path(s.reports_dir) / f"ic_pack_{month}.xlsx").exists():
+        p = _with_db(lambda con: excel_pack.excel_pack(con, month))
+        alerts.send(f"Committee workbook ready: {p.name}")
 
 
 def evening_start(clock=now_ist) -> None:
