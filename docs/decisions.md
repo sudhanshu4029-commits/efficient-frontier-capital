@@ -47,6 +47,7 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-02 | momentum_view | Long top tenth, short bottom tenth of members by 12–1 momentum; q = 2% over 3 months, confidence 0.30, p_hit 0.55; recomputed at each decision | Values from the build plan; p_hit is my choice, made before any result. |
 | 2026-12-03 | restricted_names | A name in `config/restricted.yaml` is treated as untradeable: never bought, and sold if held (compliance still vetoes a target that contains one). The list is empty | Set before B goes live, so adding a name later is not a change of method. |
 | 2026-12-03 | decision_time | A decision's timestamp is read just before it is recorded. If a session closed while it was being computed, it is computed again | A decision can't fill at an open that had already passed. |
+| 2026-12-03 | scorecard_details | A view is scored from the first close after entry to the last close of its horizon (or the day it was withdrawn). Absolute views: return minus r_f minus beta at entry × the index's realised excess return. An AI view cut by the devil's advocate counts once, with its own p_hit. Momentum views are scored from the decisions that used them | Set before any view exists. |
 
 ## Execution Guide p. 16 parameters (fixed 2026-12-02, before B's first live run)
 

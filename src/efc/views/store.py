@@ -17,7 +17,7 @@ COLS = (
 LOCKED = ("id", "as_of", "source_type", "status", "model_id", "provider", "prompt_version")
 
 
-def _view(row) -> View:
+def row_to_view(row) -> View:
     d = dict(zip(COLS.split(", "), row, strict=True))
     return View(**(d | {"sources": json.loads(d["sources"])}))
 
@@ -26,7 +26,7 @@ def get_view(con, view_id: str) -> View:
     rows = con.execute(f"select {COLS} from views where id = ?", [view_id]).fetchall()
     if not rows:
         raise ValueError(f"no view {view_id}")
-    return _view(rows[0])
+    return row_to_view(rows[0])
 
 
 def save_view(con, v: View) -> str:
@@ -59,7 +59,7 @@ def active_views(con, as_of: datetime, source_types: set[str]) -> list[View]:
         order by as_of, id""",
         [as_of, sorted(source_types), as_of, as_of],
     ).fetchall()
-    return [_view(r) for r in rows]
+    return [row_to_view(r) for r in rows]
 
 
 def add_human_view(con, path: Path, analyst: str = "Sudhanshu", now: datetime | None = None) -> str:
