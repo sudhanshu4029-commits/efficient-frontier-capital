@@ -55,6 +55,7 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-03 | ablation_windows | A, B and C over two windows with identical costs and limits: January 2012 to November 2026 (first return Feb 2012) and January 2023 to November 2026 (first return Jan 2023). C also gets the long window, which the plan did not ask for, because it needs no AI. D and E have no backtest until past filings are read (Task 37) | Set before C was run on the real data. B's results were already known. |
 | 2026-12-03 | deflated_sharpe_trials | Trials = rows of `docs/variants.csv` with status `run`, without the index. Variance of the trials' Sharpe ratios = 1/(T−1), the sampling variance of a worthless strategy, because our few variants are too alike to estimate it | Set before C was run. |
 | 2026-12-03 | factor_check_months | Four-factor regressions stop at the last month of the IIMA file (Dec 2025) | 2026 factors are not published yet. |
+| 2026-12-03 | ai_history_test | No backtest of the AI books (D, E) on past filings; they are judged on the live record from 31 Dec 2026 only. Sudhanshu's choice | The model may remember 2023–26 even with names hidden, so the live record is stronger evidence. Reading every filing would take roughly 110 million tokens (one day's measured use × 965 sessions), and a quick search found no free bulk source. |
 
 ## Execution Guide p. 16 parameters (fixed 2026-12-02, before B's first live run)
 

@@ -19,7 +19,7 @@ from efc.performance.measures import measures
 from efc.quant.factor_model import COLS, four_factor
 
 END = date(2026, 11, 30)
-# D and E need past filings read by the AI (Task 37); until then they have no backtest.
+# The AI books have no backtest: they are judged on the live record (decisions.md, ai_history_test).
 WINDOWS = {
     "2012-2026": (date(2012, 1, 31), END, ("A", "B", "C")),
     "2023-2026": (date(2022, 12, 31), END, ("A", "B", "C")),
