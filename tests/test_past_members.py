@@ -69,3 +69,12 @@ def test_past_symbols_are_ever_members_not_in_todays_list(tmp_path):
     con.execute("insert into universe values ('TCS', 'x', 'x', 'IT', now())")
     con.execute("insert into membership values ('TCS', '2011-01-01', NULL, 't', now()), ('DLF', '2011-01-01', '2015-03-27', 't', now())")
     assert past_symbols(con) == ["DLF"]
+
+
+def test_sessions_just_after_the_cut_are_complete_too(past, tmp_path):
+    raw, last = past
+    con = connect(tmp_path / "p.duckdb")
+    refresh(con, raw, download=False)
+    end = con.execute("select max(date) from prices_daily where symbol = 'ITC'").fetchall()[0][0]
+    after = con.execute("select min(date) from prices_daily where date > ?", [end]).fetchall()[0][0]
+    assert session_complete(con, after)

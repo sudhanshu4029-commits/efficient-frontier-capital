@@ -41,6 +41,7 @@ def coverage(con, day: date) -> float:
     n, total = con.execute("""
         select count(distinct case when date = ? then symbol end), count(distinct symbol)
         from prices_daily where date between ?::DATE - 14 and ?::DATE + 14
+          and symbol not in (select symbol from past_universe)
     """, [day, day, day]).fetchall()[0]
     return n / total if total else 0.0
 
