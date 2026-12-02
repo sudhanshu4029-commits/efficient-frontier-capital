@@ -4,7 +4,9 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from efc.live.calendar import IST
 
 SourceType = Literal["human", "ai", "quant"]
 
@@ -14,6 +16,11 @@ class Source(BaseModel):
     title: str
     quote: str = Field(min_length=1, max_length=300)
     published_at: datetime
+
+    @field_validator("published_at")
+    @classmethod
+    def _ist(cls, v: datetime) -> datetime:
+        return v.astimezone(IST).replace(tzinfo=None) if v.tzinfo else v
 
 
 class View(BaseModel):

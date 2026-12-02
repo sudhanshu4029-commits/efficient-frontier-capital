@@ -1,5 +1,4 @@
-import os
-from datetime import date, datetime, timedelta
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -103,14 +102,24 @@ def test_only_one_writer(tmp_path):
         pass
 
 
-def test_lock_left_by_a_crash_expires(tmp_path):
-    db = tmp_path / "x.duckdb"
-    lock = tmp_path / "x.duckdb.lock"
-    lock.write_text("old")
-    old = (datetime.now() - timedelta(hours=3)).timestamp()
-    os.utime(lock, (old, old))
-    with write_lock(db, wait_s=0):
-        assert lock.exists()
+def test_lock_left_by_a_crash_is_taken_over(tmp_path):
+    db, lock = tmp_path / "x.duckdb", tmp_path / "x.duckdb.lock"
+    lock.write_text("dead 1")
+    with write_lock(db, wait_s=20, stale_s=1):
+        assert "dead" not in lock.read_text()
     assert not lock.exists()
 
 
+def test_a_live_lock_is_never_taken(tmp_path):
+    db = tmp_path / "x.duckdb"
+    with write_lock(db, wait_s=0, beat_s=0.2):
+        with pytest.raises(RuntimeError, match="in use"):
+            with write_lock(db, wait_s=4, stale_s=2):
+                pass
+
+
+def test_release_leaves_someone_elses_lock(tmp_path):
+    db, lock = tmp_path / "x.duckdb", tmp_path / "x.duckdb.lock"
+    with write_lock(db, wait_s=0, beat_s=60):
+        lock.write_text("other 1")
+    assert lock.read_text() == "other 1"

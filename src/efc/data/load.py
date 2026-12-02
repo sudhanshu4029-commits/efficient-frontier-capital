@@ -1,6 +1,7 @@
 """One-command refresh: optional downloads into data/raw/<kind>/<date>/, then rebuild every
 data table from the latest raw folder of each kind. downloaded_at = that folder's date."""
 
+import json
 from datetime import date, datetime
 from pathlib import Path
 
@@ -43,6 +44,31 @@ def _stamp(folder: Path) -> datetime:
     return datetime.fromisoformat(folder.name)
 
 
+def needed_symbols(con) -> set[str]:
+    """Names some book holds or is about to buy: their prices must survive every refresh."""
+    held = con.execute("select distinct symbol from positions p where qty > 0 and date = "
+                       "(select max(date) from cash c where c.book = p.book)").fetchall()
+    pending = con.execute("select target from pending_orders where status = 'pending'").fetchall()
+    return {r[0] for r in held} | {s for (t,) in pending if t for s in json.loads(t)}
+
+
+def _carry_over(con, raw: pd.DataFrame, needed: set[str]) -> tuple[pd.DataFrame, list[str]]:
+    """Keep the stored history of a needed name that the new download does not have (it left the
+    index, or Yahoo had nothing today). NSE's daily files then extend it."""
+    got = set(raw.dropna(subset=["close"])["ticker"].unique())
+    lost = sorted(needed - got)
+    if not lost:
+        return raw, []
+    old = con.execute("""
+        select p.date, p.symbol ticker, p.open, p.close, p.adj_close, p.volume,
+               coalesce(a.dividend, 0) dividend, coalesce(a.split, 0) split
+        from prices_daily p left join corporate_actions a on a.symbol = p.symbol and a.date = p.date
+        where p.symbol in (select unnest(?::VARCHAR[]))""", [lost]).df()
+    old["date"] = pd.to_datetime(old["date"])
+    raw = raw[~raw["ticker"].isin(lost)]
+    return pd.concat([raw, old], ignore_index=True), sorted(old["ticker"].unique())
+
+
 def _age_days(path: Path | None) -> float:
     return float("inf") if path is None else (date.today() - _stamp(path).date()).days
 
@@ -74,7 +100,7 @@ def download_all(con, raw_dir: Path, through: date) -> list[str]:
         optional("iima", lambda: factors.download_iima(raw_dir, day))
     # Yahoo's gaps are filled from NSE's own files; the stale-data guard judges the result.
     optional("benchmark", lambda: benchmark.download_proxy(raw_dir, day, through))
-    YFinanceSource(raw_dir).daily(sorted(syms), PRICE_START, through)
+    YFinanceSource(raw_dir).daily(sorted({*syms, *needed_symbols(con)}), PRICE_START, through)
     optional("nse_daily", lambda: warnings.extend(nse_daily.download_recent(raw_dir, through)))
     return warnings
 
@@ -134,7 +160,8 @@ def refresh(con, raw_dir: Path, download: bool = True, through: date | None = No
         out["warnings"] = download_all(con, raw_dir, through or expected_close(now_ist()))
     pfold = _latest(raw_dir, "prices")
     pfile = max(pfold.glob("*.parquet"), key=lambda p: p.stat().st_mtime)
-    raw = nse_daily.apply_prices(pd.read_parquet(pfile), raw_dir)
+    raw, out["carried_over"] = _carry_over(con, pd.read_parquet(pfile), needed_symbols(con))
+    raw = nse_daily.apply_prices(raw, raw_dir)
     daily = complete_rows(raw)
     _check_not_partial(con, daily)
     uni = _latest(raw_dir, "nifty100")

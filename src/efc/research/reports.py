@@ -16,7 +16,7 @@ from efc import DISCLAIMER
 from efc.llm import LLMUnavailable, generate_text
 from efc.research.dcf import dcf_value, latest_annual
 from efc.research.model_builder import load_assumptions
-from efc.research.thesis import PRIVATE, load_thesis, quarterly_measures
+from efc.research.thesis import GROWTH, PRIVATE, RATIOS, load_thesis, quarterly_measures
 
 Kind = Literal["initiation", "memo", "preview", "review"]
 CHECK, TODO = "[CHECK NUMBERS]", "[WRITE THIS SECTION]"
@@ -29,17 +29,55 @@ BLOCKS = {
 TEMPLATE = {"preview": "earnings_preview", "review": "earnings_review"}
 HERE = Path(__file__).parent
 PROMPTS = HERE.parent / "desks" / "prompts"
-_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_NUM = re.compile(r"(?<![\w.])([-−]?)(\d[\d,]*(?:\.\d+)?)\s*(%|per\s?cent\b)?", re.I)
+_DOWN = re.compile(
+    r"\b(fell|fall|falls|fallen|declin\w*|drop\w*|decreas\w*|lower|shrank|shrink\w*|contract\w*|"
+    r"down|negative|minus|slip\w*|weaken\w*|loss|below)\b",
+    re.I,
+)
+_WORDS = re.compile(
+    r"\b(doubl\w*|tripl\w*|quadrupl\w*|halv\w*|twice|thrice|\w*fold|hundreds?|thousands?|lakhs?|"
+    r"(twen|thir|for|fif|six|seven|eigh|nine)ty(-\w+)?|\w+ per\s?cent)\b",
+    re.I,
+)
+_ADVICE = re.compile(
+    r"target price|price target|fair value|intrinsic value|\b(up|down)side\b|\brecommend\w*|"
+    r"\b(over|under)(weight|valued|perform\w*)\b|\boutperform\w*|\b(buy|sell|hold|accumulate)\b"
+    r".{0,12}\b(rating|call|the (stock|shares))\b",
+    re.I,
+)
 
 
-def _norm(x: str) -> float:
-    return float(x.replace(",", ""))
+def _numbers(text: str) -> list[tuple[str, float, bool, bool, int]]:
+    """(as written, size, is percent, is negative, position) for each number in the text."""
+    return [
+        (m.group(0).strip(), float(m.group(2).replace(",", "")), bool(m.group(3)), bool(m.group(1)),
+         m.start())
+        for m in _NUM.finditer(text)
+    ]
 
 
-def stray_numbers(prose: str, facts: str) -> list[str]:
-    """Numbers in the prose that do not appear in the facts (formatting ignored)."""
-    known = {_norm(n) for n in _NUM.findall(facts)}
-    return [n for n in _NUM.findall(prose) if _norm(n) not in known]
+def prose_problems(text: str, facts: dict) -> list[str]:
+    """Why a prose block can't be used (empty = fine). Numbers must be in the facts with the same
+    unit and sign. Numbers inside quotes don't count as facts: a quote is someone else's claim."""
+    own = json.dumps({k: v for k, v in facts.items() if k != "quotes"}, ensure_ascii=False)
+    # The hyphens in dates are not minus signs.
+    own = re.sub(r"\d{4}-\d\d-\d\d", lambda m: m.group(0).replace("-", " "), own)
+    known: dict[tuple[float, bool], set[bool]] = {}
+    for _, size, pct, neg, _ in _numbers(own):
+        known.setdefault((size, pct), set()).add(neg)
+    out = []
+    for raw, size, pct, neg, at in _numbers(text):
+        signs = known.get((size, pct))
+        if signs is None:
+            out.append(f"{raw} is not in the facts")
+        elif signs == {True} and not neg and not _DOWN.search(text[max(0, at - 60) : at + 40]):
+            out.append(f"{raw} is negative in the facts")
+        elif neg and True not in signs:
+            out.append(f"{raw} is positive in the facts")
+    out += [f'"{m.group(0)}" states a number in words' for m in _WORDS.finditer(text)]
+    out += [f'"{m.group(0)}" reads as a price view or advice' for m in _ADVICE.finditer(text)]
+    return out
 
 
 def _prose(block: str, facts: dict) -> str:
@@ -52,17 +90,14 @@ def _prose(block: str, facts: dict) -> str:
             text = generate_text("writer", system, messages).strip()
         except LLMUnavailable:
             return TODO
-        bad = stray_numbers(text, payload)
+        bad = prose_problems(text, facts)
         if not bad:
             return text
+        ask_again = f"Problems: {'; '.join(bad)}. Rewrite the section without them."
         messages = [
             *messages,
             {"role": "assistant", "content": text},
-            {
-                "role": "user",
-                "content": f"These numbers are not in the facts: {', '.join(bad)}. "
-                "Rewrite the section without them.",
-            },
+            {"role": "user", "content": ask_again},
         ]
     return CHECK
 
@@ -171,6 +206,9 @@ def draft_report(
     p = root / symbol / f"{kind}_{as_of}.md"
     if p.exists() and _split(p)[0].get("status") == "signed_off":
         raise FileExistsError(f"{p} is signed off; a new version needs a new date")
+    n = 2
+    while p.exists():  # an earlier draft may hold the analyst's edits
+        p, n = root / symbol / f"{kind}_{as_of}_v{n}.md", n + 1
     t = load_thesis(symbol, root)
     company = con.execute(
         "select company, sector from universe where symbol = ?", [symbol]
@@ -182,6 +220,13 @@ def draft_report(
     if kind != "initiation":
         facts["quarter"] = _quarter_facts(con, symbol, as_of, root)
     facts["thesis"] = t.model_dump(mode="json", exclude={"updated_at", "symbol"})
+    for k, m in zip(
+        [*facts["thesis"]["kpis"], *facts["thesis"]["kill_criteria"]],
+        [*t.kpis, *t.kill_criteria],
+        strict=True,
+    ):
+        if m.item in RATIOS or m.item in GROWTH:
+            k["as_percent"] = f"{k.get('threshold', k.get('value')):.1%}"
     facts["quotes"] = [
         {"quote": q["quote"][:300], "source": q.get("source", "")} for q in quotes or []
     ]

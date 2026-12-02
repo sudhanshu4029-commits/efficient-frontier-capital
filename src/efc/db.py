@@ -1,7 +1,8 @@
 """DuckDB connection with the schema applied idempotently."""
 
-import os
+import threading
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -63,36 +64,68 @@ def transaction(con: duckdb.DuckDBPyConnection):
     con.execute("commit")
 
 
-LOCK_EXPIRES_S = 3600  # no job runs this long; an older lock was left by a crash
+def _read(lock: Path) -> str | None:
+    try:
+        return lock.read_text()
+    except OSError:
+        return None
 
 
 @contextmanager
-def write_lock(path: Path | None = None, wait_s: float = 600):
+def write_lock(path: Path | None = None, wait_s: float = 600, stale_s: float = 90,
+               beat_s: float = 15):
     """One writer at a time across Windows and Docker. DuckDB's own file lock does not hold across
-    the Docker Desktop bind mount (tested 2 Dec 2026), so a lock file next to the database does."""
+    the Docker Desktop bind mount (tested 2 Dec 2026), so a lock file next to the database does.
+
+    The holder rewrites the file every `beat_s`. A waiter takes it over only after watching it stay
+    unchanged for `stale_s`, so a slow job or a sleeping laptop never loses its lock."""
     if path is None:
         s = get_settings()
         path = s.path(s.db_path)
-    lock = Path(f"{path}.lock")
+    lock, me = Path(f"{path}.lock"), uuid.uuid4().hex
     lock.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + wait_s
+    start = time.monotonic()
+    seen, seen_at, took_over = None, start, False
     while True:
         try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            with lock.open("x") as f:
+                f.write(f"{me} 0")
+            if took_over:  # another waiter may have done the same: only one token survives
+                time.sleep(min(1.0, stale_s))
+                if not (_read(lock) or "").startswith(me):
+                    took_over = False
+                    continue
             break
         except (FileExistsError, PermissionError):
-            try:
-                if time.time() - lock.stat().st_mtime > LOCK_EXPIRES_S:
-                    lock.unlink(missing_ok=True)
-                    continue
-            except FileNotFoundError:
+            now, text = time.monotonic(), _read(lock)
+            if text != seen:
+                seen, seen_at = text, now
+            elif text is not None and now - seen_at >= stale_s:
+                lock.unlink(missing_ok=True)
+                took_over = True
                 continue
-            if time.monotonic() >= deadline:
+            if now - start >= wait_s:
                 raise RuntimeError(f"database in use by another process ({lock})") from None
-            time.sleep(2)
+            time.sleep(min(2.0, stale_s / 4))
+    stop = threading.Event()
+
+    def beat():
+        n = 0
+        while not stop.wait(beat_s):
+            if not (_read(lock) or me).startswith(me):
+                return
+            n += 1
+            try:
+                lock.write_text(f"{me} {n}")
+            except OSError:
+                pass  # momentarily open elsewhere; the next beat retries
+
+    t = threading.Thread(target=beat, daemon=True)
+    t.start()
     try:
-        os.write(fd, f"pid {os.getpid()}".encode())
-        os.close(fd)
         yield
     finally:
-        lock.unlink(missing_ok=True)
+        stop.set()
+        t.join(timeout=5)
+        if (_read(lock) or "").startswith(me):
+            lock.unlink(missing_ok=True)

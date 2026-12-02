@@ -111,3 +111,9 @@ def test_human_entry_checks_the_symbol(con, tmp_path):
     f.write_text(YAML.replace("[TCS]", "[TSC]"))
     with pytest.raises(ValueError, match="TSC"):
         add_human_view(con, f, now=T)
+
+
+def test_source_time_with_a_zone_becomes_ist():
+    s = Source(url="u", title="t", quote="q", published_at="2026-12-01T06:00:00+00:00")
+    assert s.published_at == datetime(2026, 12, 1, 11, 30)
+    assert _view(sources=[s]).sources[0].published_at.tzinfo is None

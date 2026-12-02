@@ -78,3 +78,42 @@ def test_store_actions_keeps_only_real_events(tmp_path):
     assert c.execute("select date, dividend from corporate_actions").fetchall() == [(date(2026, 1, 2), 3.0)]
     assert store_actions(c, d.drop(columns=["dividend", "split"]), datetime(2026, 1, 3)) == 0
     assert c.execute("select count(*) from corporate_actions").fetchall()[0][0] == 0  # rebuilt each refresh
+
+
+def test_held_name_without_any_price_is_an_error_not_zero(con):
+    con.execute("delete from prices_daily where symbol = 'S00'")
+    with pytest.raises(LookupError, match="S00"):
+        mark_book(con, "B", DAYS[2])
+    assert con.execute("select count(*) from nav where date = ?", [DAYS[2]]).fetchall()[0][0] == 0
+
+
+def test_unexplained_jump_stops_marking_until_the_split_arrives(con):
+    q, before = _qty(con, DAYS[1]), _nav(con, DAYS[1])
+    con.execute("update prices_daily set open = 50, close = 50, adj_close = 50 where symbol = 'S00' and date >= ?", [DAYS[2]])
+    assert mark_book(con, "B", DAYS[3]) == 0  # no false loss is recorded
+    con.execute("insert into corporate_actions values (?, 'S00', 0, 2.0, now())", [DAYS[2]])
+    con.execute("update prices_daily set open = 50, close = 50, adj_close = 50 where symbol = 'S00'")  # history restated
+    assert mark_book(con, "B", DAYS[3]) == 2
+    assert _qty(con, DAYS[2]) == 2 * q and _nav(con, DAYS[3]) == pytest.approx(before)
+
+
+def test_no_fill_on_a_day_with_an_unexplained_jump(con):
+    con.execute("update prices_daily set open = 50, close = 50, adj_close = 50 where symbol = 'S00' and date >= ?", [DAYS[2]])
+    with pytest.raises(LookupError, match="S00"):
+        rebalance(con, "B", pd.Series(1 / 25, index=SYMS), datetime(2026, 12, 29, 18), betas=BETAS, sectors=SECT, adv=ADV)
+
+
+def test_late_split_only_multiplies_the_shares_held_before_it(con):
+    mark_book(con, "B", DAYS[2])
+    q = _qty(con, DAYS[1])
+    con.execute("update positions set qty = qty + 100 where date = ? and symbol = 'S00'", [DAYS[2]])  # bought on the ex-date
+    con.execute("insert into corporate_actions values (?, 'S00', 0, 2.0, now())", [DAYS[2]])
+    mark_book(con, "B", DAYS[3])
+    assert _qty(con, DAYS[3]) == 2 * q + 100
+
+
+def test_fill_date_skips_a_stray_holiday_row(con):
+    from efc.execution.broker import fill_date
+
+    con.execute("insert into prices_daily values ('2026-12-26', 'S00', 100, 100, 100, 1, now())")
+    assert fill_date(con, datetime(2026, 12, 25, 18)) == DAYS[0]

@@ -11,7 +11,7 @@ def _open_db():
 
     from efc.db import connect, write_lock
 
-    lock = write_lock(wait_s=60)
+    lock = write_lock(wait_s=150)
     lock.__enter__()
     con = connect()
     atexit.register(lambda: (con.close(), lock.__exit__(None, None, None)))
@@ -110,17 +110,15 @@ app.add_typer(live_app, name="live")
 
 
 @live_app.command("run-b")
-def live_run_b(ts: str = typer.Option("", help="Decision time, ISO (default: now, IST)"),
-               repo: str = typer.Option("", help="Local clone of the public track-record repo")):
+def live_run_b(repo: str = typer.Option("", help="Local clone of the public track-record repo")):
     """Decide strategy B now (stale data -> no trade), write the snapshot and its hash."""
-    from datetime import datetime
     from pathlib import Path
 
     from efc.config import get_settings
     from efc.live.calendar import now_ist
     from efc.live.jobs import weekly_b
 
-    run_ts = datetime.fromisoformat(ts) if ts else now_ist()
+    run_ts = now_ist()  # a decision can't be backdated
     start = get_settings().live_start
     if run_ts < start:
         typer.echo(f"book B goes live on {start:%d %b %Y %H:%M} IST; nothing recorded")

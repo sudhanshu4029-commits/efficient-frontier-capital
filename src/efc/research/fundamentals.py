@@ -11,7 +11,7 @@ import pandas as pd
 import yaml
 
 from efc.config import CONFIG_DIR
-from efc.db import insert_df, transaction
+from efc.db import transaction
 
 CRORE = 1e7
 BALANCE_TOLERANCE = 0.005
@@ -64,11 +64,16 @@ class CsvExportSource:
             d = pd.read_csv(f, parse_dates=["period_end", "filed_on"])
             d = d[d["symbol"] == symbol]
             filed = dict(zip(d["period_end"].dt.date, d["filed_on"].dt.date, strict=True))
-        wait = timedelta(days=self.cfg["filing_deadline_days"][kind])
+        days = self.cfg["filing_deadline_days"]
+
+        def deadline(p: date) -> date:
+            return p + timedelta(days=days["annual" if p.month == 3 else kind])
+
         out = wide.rename_axis("period_end").reset_index().melt(
             "period_end", var_name="item", value_name="value_inr_cr").dropna()
         out["symbol"] = symbol
-        out["as_of"] = [datetime.combine(filed.get(p, p + wait), time()) for p in out["period_end"]]
+        out["as_of"] = [datetime.combine(filed.get(p) or deadline(p), time())
+                        for p in out["period_end"]]
         return out[COLS].reset_index(drop=True)
 
     def annual(self, symbol: str) -> pd.DataFrame:
@@ -97,12 +102,13 @@ def ingest(con, source: FundamentalsSource, symbols: list[str]) -> dict[str, int
     out = {}
     for sym in symbols:
         a, q = source.annual(sym), source.quarterly(sym)
+        rows_a = [[r.symbol, r.period_end.year, r.item, float(r.value_inr_cr), r.as_of]
+                  for r in a.itertuples()]
+        rows_q = [[r.symbol, r.period_end, r.item, float(r.value_inr_cr), r.as_of]
+                  for r in q.itertuples()]
         with transaction(con):
-            con.execute("delete from fin_annual where symbol = ?", [sym])
-            con.execute("delete from fin_quarterly where symbol = ?", [sym])
-        insert_df(con, "insert into fin_annual select symbol, year(period_end::DATE), item, "
-                  "value_inr_cr, as_of from _df", a)
-        insert_df(con, "insert into fin_quarterly select symbol, period_end::DATE, item, "
-                  "value_inr_cr, as_of from _df", q)
+            for table, rows in (("fin_annual", rows_a), ("fin_quarterly", rows_q)):
+                con.execute(f"delete from {table} where symbol = ?", [sym])
+                con.executemany(f"insert into {table} values (?, ?, ?, ?, ?)", rows)
         out[sym] = len(a) + len(q)
     return out

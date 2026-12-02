@@ -17,6 +17,7 @@ services:
       - ./config:/app/config
       - ./live:/app/live
       - ./reports:/app/reports
+      - ./research:/app/research
       # Claude Pro plan login for the claude_sdk provider (read-only). Never auto-created:
       # if the host is logged out, compose fails loudly instead of making a directory there.
       - type: bind

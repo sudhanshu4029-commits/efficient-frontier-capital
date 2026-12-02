@@ -11,7 +11,7 @@ import pandas as pd
 from efc import audit
 from efc.config import get_settings
 from efc.execution.costs import cost_inr
-from efc.execution.marking import mark_book, quoted_factor
+from efc.execution.marking import coverage, mark_book, quoted_factor, unexplained_jumps
 from efc.risk.limits import check_limits
 
 MARKET_OPEN = time(9, 15)
@@ -31,11 +31,12 @@ class Trade:
 
 
 def fill_date(con, decision_ts: datetime) -> date | None:
-    """First trading day whose open is after decision_ts."""
-    d = decision_ts.date()
+    """First trading day whose open is after decision_ts. A date with prices for under half of the
+    names is a stray row on a holiday, not a session."""
     op = ">=" if decision_ts.time() < MARKET_OPEN else ">"
-    row = con.execute(f"select min(date) from prices_daily where date {op} ?", [d]).fetchall()[0]
-    return row[0]
+    rows = con.execute(f"select distinct date from prices_daily where date {op} ? order by 1 "
+                       "limit 15", [decision_ts.date()]).fetchall()
+    return next((d for (d,) in rows if coverage(con, d) >= 0.5), None)
 
 
 def book_state(con, book: str, settings) -> tuple[pd.Series, float]:
@@ -66,6 +67,9 @@ def rebalance(con, book: str, target: pd.Series, decision_ts: datetime, *, betas
     px = px.dropna(subset=["open", "close"]).set_index("symbol")
     f = quoted_factor(con, fd)
     px = px.mul(f.reindex(px.index).fillna(1.0), axis=0)  # prices as quoted on the fill day
+    jumps = unexplained_jumps(con, fd, {*book_state(con, book, s)[0].index, *target.index})
+    if jumps:
+        raise LookupError("; ".join(jumps))
     mark_book(con, book, fd)  # splits and dividends up to the fill day happen before the trades
     qty, cash = book_state(con, book, s)
     wanted = set(target[target > 0].index)
@@ -76,7 +80,9 @@ def rebalance(con, book: str, target: pd.Series, decision_ts: datetime, *, betas
             last = con.execute("select close from prices_daily where symbol = ? and date <= ? "
                                "and close is not null order by date desc limit 1",
                                [x, fd]).fetchall()
-            frozen[x] = float(last[0][0]) * float(f.get(x, 1.0)) if last else 0.0
+            if not last:
+                raise LookupError(f"book {book} holds {x} but has no price for it")
+            frozen[x] = float(last[0][0]) * float(f.get(x, 1.0))
     if missing:
         audit.log(con, "rebalance", decision_ts.date(), {"book": book},
                   {"no_price_on_fill_date": missing, "kept_at_last_close": sorted(frozen)},

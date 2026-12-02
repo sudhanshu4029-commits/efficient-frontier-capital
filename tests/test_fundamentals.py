@@ -103,3 +103,20 @@ def test_ingest_is_idempotent(root, tmp_path):
 def test_missing_export_says_what_to_do(tmp_path):
     with pytest.raises(FileNotFoundError, match="TCS"):
         CsvExportSource(tmp_path).annual("TCS")
+
+
+def test_march_quarter_waits_sixty_days(root):
+    (root / "filing_dates.csv").unlink()
+    d = CsvExportSource(root).quarterly("TOYCO").drop_duplicates("period_end").set_index("period_end")["as_of"]
+    assert d[date(2025, 3, 31)] == datetime(2025, 5, 30) and d[date(2025, 6, 30)] == datetime(2025, 8, 14)
+
+
+def test_failed_ingest_keeps_the_old_rows(root, tmp_path, monkeypatch):
+    con, src = connect(tmp_path / "g.duckdb"), CsvExportSource(root)
+    ingest(con, src, ["TOYCO"])
+    bad = src.quarterly("TOYCO").assign(value_inr_cr="not a number")
+    monkeypatch.setattr(src, "quarterly", lambda s: bad)
+    with pytest.raises(Exception):  # noqa: B017
+        ingest(con, src, ["TOYCO"])
+    for t in ("fin_annual", "fin_quarterly"):
+        assert con.execute(f"select count(*) from {t}").fetchall()[0][0] > 0

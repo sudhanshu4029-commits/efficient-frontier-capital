@@ -108,3 +108,10 @@ def test_other_alerts_do_not_flag_views(con, tmp_path):
     save_thesis(_thesis(catalysts=[Catalyst(date=date(2025, 8, 6), description="Q1")]), tmp_path)
     run_thesis_checks(con, date(2025, 8, 1), tmp_path)
     assert con.execute("select kind from alerts").fetchall() == [("catalyst_due",)]
+
+
+def test_missing_quarter_is_not_consecutive(con, tmp_path):
+    con.execute("delete from fin_quarterly where quarter_end = '2025-06-30'")
+    con.execute("update fin_quarterly set value_inr_cr = 10 where item = 'ebitda'")  # both remaining quarters breach
+    save_thesis(_thesis(kill_criteria=[KILL]), tmp_path)
+    assert check_theses(con, date(2025, 11, 1), tmp_path) == []

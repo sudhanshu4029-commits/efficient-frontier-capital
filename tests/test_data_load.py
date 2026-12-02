@@ -148,3 +148,27 @@ def test_iso_dates_in_a_benchmark_file_are_not_day_first(tmp_path):
     assert str(parse_tri_csv(tmp_path / "b.csv")["date"].iloc[0].date()) == "2026-11-12"
     (tmp_path / "c.csv").write_text("Date,Total Returns Index\n12-11-2026,1\n30-11-2026,2\n")
     assert str(parse_tri_csv(tmp_path / "c.csv")["date"].iloc[0].date()) == "2026-11-12"
+
+
+def test_a_held_name_that_left_the_download_keeps_its_history(tmp_path, raw_dir):
+    con = connect(tmp_path / "a.duckdb")
+    refresh(con, raw_dir, download=False)
+    con.execute("insert into positions values ('B', '2025-10-01', 'ITC', 10, 1, 10, now())")
+    con.execute("insert into cash values ('B', '2025-10-01', 0, now())")
+    n = con.execute("select count(*) from prices_daily where symbol = 'ITC'").fetchall()[0][0]
+    f = raw_dir / "prices" / "2026-11-30" / "prices.parquet"
+    d = pd.read_parquet(f)
+    d[d.ticker != "ITC"].to_parquet(f)
+    out = refresh(con, raw_dir, download=False)
+    assert out["carried_over"] == ["ITC"]
+    assert con.execute("select count(*) from prices_daily where symbol = 'ITC'").fetchall()[0][0] == n
+
+
+def test_download_list_includes_held_and_pending_names(tmp_path):
+    from efc.data.load import needed_symbols
+
+    con = connect(tmp_path / "n.duckdb")
+    con.execute("insert into cash values ('B', '2026-01-02', 0, now())")
+    con.execute("insert into positions values ('B', '2026-01-01', 'OLD', 5, 1, 5, now()), ('B', '2026-01-02', 'HELD', 5, 1, 5, now())")
+    con.execute("insert into pending_orders (book, target, status) values ('B', '{\"NEXT\": 0.1}', 'pending'), ('B', '{\"DONE\": 0.1}', 'settled')")
+    assert needed_symbols(con) == {"HELD", "NEXT"}

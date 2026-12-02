@@ -1,4 +1,3 @@
-import json
 from datetime import date, datetime
 
 import pandas as pd
@@ -10,7 +9,7 @@ from efc.llm.gateway import configure
 from efc.llm.providers.fake import FakeProvider
 from efc.research.dcf import dcf_value
 from efc.research.model_builder import load_assumptions
-from efc.research.reports import CHECK, draft_report, signoff, stray_numbers
+from efc.research.reports import CHECK, draft_report, prose_problems, signoff
 from efc.research.thesis import KPI, Catalyst, KillCriterion, Thesis, save_thesis
 from tests.test_dcf import con  # noqa: F401
 
@@ -67,13 +66,6 @@ def test_retry_can_fix_the_block(con, fake, desk):  # noqa: F811
     assert CHECK not in text and "77" not in text
 
 
-def test_stray_numbers():
-    facts = json.dumps({"rev": "1,100", "margin": "25.0%", "fy": "FY2020"})
-    assert stray_numbers("Revenue of 1,100 at a 25.0% margin in FY2020.", facts) == []
-    assert stray_numbers("Revenue of 1100, margin 25%.", facts) == []  # same numbers, other formatting
-    assert stray_numbers("Margin of 2%, or 10 of them.", facts) == ["2", "10"]
-
-
 def test_model_down_still_gives_a_draft(con, fake, desk):  # noqa: F811
     fake.raise_unavailable()
     text = draft_report(con, "memo", "S00", AS_OF, root=desk).read_text(encoding="utf-8")
@@ -115,3 +107,28 @@ def test_unfinished_report_cannot_be_signed_off(con, fake, desk):  # noqa: F811
     fake.raise_unavailable()
     with pytest.raises(ValueError, match="unfinished"):
         signoff(draft_report(con, "memo", "S00", AS_OF, root=desk), "Sudhanshu")
+
+
+FACTS = {"growth": "-3.2%", "margin": "25.0%", "revenue_cr": "1,100", "thesis": {"kpis": [{"threshold": 0.2, "as_text": "20.0%"}]},
+         "quotes": [{"quote": "Target price 4,500 and 18% growth", "source": "x"}]}
+
+
+@pytest.mark.parametrize("ok", ["Revenue fell 3.2%.", "Revenue growth was -3.2% at a 25% margin.", "The margin must stay above 20%.",
+                                "Companies sell products in two segments."])
+def test_prose_accepted(ok):
+    assert prose_problems(ok, FACTS) == []
+
+
+@pytest.mark.parametrize("bad", ["Revenue grew 3.2%.", "Revenue of 25.", "Growth of 18% is expected.", "Sales doubled to forty percent.",
+                                 "Our target price is undemanding.", "We recommend the shares.", "We see a buy rating as fair.",
+                                 "There is clear upside to fair value."])
+def test_prose_refused(bad):
+    assert prose_problems(bad, FACTS) != []
+
+
+def test_redraft_never_overwrites_an_edited_draft(con, fake, desk):  # noqa: F811
+    fake.script(["Prose."] * 9)
+    p = draft_report(con, "memo", "S00", AS_OF, root=desk)
+    p.write_text(p.read_text(encoding="utf-8") + "my edit", encoding="utf-8")
+    p2 = draft_report(con, "memo", "S00", AS_OF, root=desk)
+    assert p2 != p and p.read_text(encoding="utf-8").endswith("my edit")

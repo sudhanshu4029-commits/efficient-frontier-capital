@@ -28,6 +28,7 @@ def commit_hash(path: Path, repo_dir: Path, push: bool = True) -> str:
     if line not in lines:
         lines.append(line)
         csv.write_text("\n".join(lines) + "\n", newline="\n")
+    if _git(repo_dir, "status", "--porcelain", "hashes.csv"):  # also after a commit that failed
         _git(repo_dir, "add", "hashes.csv")
         _git(repo_dir, "commit", "-q", "-m", f"{book} {day} {h[:12]}")
     if push and _git(repo_dir, "remote"):
@@ -57,6 +58,9 @@ def push_pending(snap_dir: Path, repo_dir: Path) -> list[str]:
             raise RuntimeError(f"snapshot {path} is missing or changed since it was hashed")
     csv = repo_dir / "hashes.csv"
     public = csv.read_text().splitlines() if csv.exists() else []
+    if csv.exists() and _git(repo_dir, "status", "--porcelain", "hashes.csv"):
+        _git(repo_dir, "add", "hashes.csv")
+        _git(repo_dir, "commit", "-q", "-m", "Record hashes left uncommitted")
     new = [line for line in lines if line not in public]
     for line in new:
         day, book, _ = line.split(",")

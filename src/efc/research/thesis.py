@@ -94,7 +94,9 @@ def quarterly_measures(con, symbol: str, as_of: date) -> pd.DataFrame:
     if df.empty:
         return pd.DataFrame(columns=MEASURES)
     w = df.pivot(index="quarter_end", columns="item", values="v").sort_index()
-    w = w.reindex(columns=ITEMS)
+    # Every quarter gets a row, so a missing one breaks a run instead of being skipped over.
+    every = pd.date_range(w.index.min(), w.index.max(), freq="QE-MAR").union(w.index)
+    w = w.reindex(index=every, columns=ITEMS)
     for name, (num, den) in RATIOS.items():
         w[name] = w[num] / w[den]
     for name, item in GROWTH.items():

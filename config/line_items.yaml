@@ -20,4 +20,5 @@ sections:
     rows: {Cash from Operating Activity: cfo, Cash from Investing Activity: cfi,
            Cash from Financing Activity: cff}
 # Days after period end by which SEBI requires results; used as `as_of` when no filing date is given.
+# The quarter that ends the fiscal year (March) has the annual deadline.
 filing_deadline_days: {annual: 60, quarterly: 45}

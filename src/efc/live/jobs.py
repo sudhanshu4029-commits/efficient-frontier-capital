@@ -19,7 +19,7 @@ from efc.data.load import MIN_COVERAGE
 from efc.data.membership import members_on
 from efc.db import transaction
 from efc.execution.broker import book_state, fill_date, rebalance
-from efc.execution.marking import mark_book, session_complete
+from efc.execution.marking import mark_book, session_complete, unexplained_jumps
 from efc.live import alerts
 from efc.live.calendar import expected_close, last_trading_day, now_ist
 from efc.live.hashlog import commit_hash, export_hashes, sha256_file
@@ -53,19 +53,8 @@ def data_problems(con, as_of: date, holidays=None) -> list[str]:
     n = covered("select symbol from shares_outstanding")
     if n < need:
         out.append(f"shares outstanding: {n}/{len(members)} members")
-    # A big one-day move with no recorded split may be a bonus issue the source has not posted yet.
-    jumps = con.execute("""
-        with p as (select symbol, date, close, lag(close) over (partition by symbol order by date)
-                   prev from prices_daily where date between ?::DATE - 14 and ?)
-        select p.symbol, p.close / p.prev - 1 from p
-        where p.date = ? and abs(p.close / p.prev - 1) > 0.35
-          and not exists (select 1 from corporate_actions a where a.symbol = p.symbol
-                          and a.date = p.date and a.split > 0)
-          and not exists (select 1 from data_flags f where f.symbol = p.symbol and f.reviewed
-                          and f.month_end = last_day(p.date))
-    """, [as_of, as_of, as_of]).fetchall()
-    out += [f"{s} moved {m:+.0%} with no split recorded (check, then `efc data review`)"
-            for s, m in jumps if s in members]
+    held = book_state(con, BOOK, get_settings())[0].index
+    out += unexplained_jumps(con, as_of, {*members, *held})
     # Estimation uses complete months only: the last month-end on or before as_of.
     month_end = (pd.Timestamp(as_of) + pd.offsets.MonthEnd(0)).date()
     if month_end > as_of:
@@ -128,7 +117,11 @@ def _decide(con, as_of: date, run_ts: datetime, s):
     if w_prev is not None and left < MIN_TURNOVER_BUDGET:
         return OptResult(w_prev, "held", ["turnover_budget_used"]), None
     lim = s.limits.model_copy(update={"max_turnover": left})
-    return b_target(con, as_of, w_prev, s.model_copy(update={"limits": lim}))
+    res, x = b_target(con, as_of, w_prev, s.model_copy(update={"limits": lim}))
+    if w_prev is not None and res.relaxations and left < s.limits.max_turnover:
+        # What is left of the month's turnover is why it is infeasible: wait, don't drop limits.
+        return OptResult(w_prev, "held", ["turnover_budget_used"]), None
+    return res, x
 
 
 def weekly_b(con, run_ts: datetime, holidays=None, snap_dir: Path | None = None,
@@ -181,6 +174,15 @@ def weekly_b(con, run_ts: datetime, holidays=None, snap_dir: Path | None = None,
     return JobResult(status, path)
 
 
+def _sessions(con, through: date) -> list[date]:
+    """Dates after the book's last mark up to `through`."""
+    last = con.execute("select max(date) from cash where book = ?", [BOOK]).fetchall()[0][0]
+    if last is None:
+        return [through]
+    return [r[0] for r in con.execute("select distinct date from prices_daily where date > ? and "
+                                      "date <= ? order by 1", [last, through]).fetchall()]
+
+
 def settle_pending(con, settings=None) -> int:
     """Fill pending decisions whose next open is now known. Returns trades executed."""
     s = settings or get_settings()
@@ -194,6 +196,11 @@ def settle_pending(con, settings=None) -> int:
             if (now_ist() - ts).days > STUCK_DAYS:
                 alerts.send(f"settle: decision of {ts} still has no complete fill session")
             return n  # a later decision cannot fill before this one
+        names = {*json.loads(target), *book_state(con, BOOK, s)[0].index}
+        jumps = [j for d in _sessions(con, fd) for j in unexplained_jumps(con, d, names)]
+        if jumps:
+            alerts.send(f"settle {ts}: waiting, {'; '.join(jumps)}")
+            return n
         with transaction(con):  # fills, positions, cash, NAV and the status move together
             trades = rebalance(con, BOOK, pd.Series(json.loads(target), dtype=float), ts,
                                betas=pd.Series(json.loads(betas)),
@@ -210,4 +217,8 @@ def settle_pending(con, settings=None) -> int:
     if latest:
         with transaction(con):
             mark_book(con, BOOK, latest)
+        held = book_state(con, BOOK, s)[0].index
+        jumps = [j for d in _sessions(con, latest) for j in unexplained_jumps(con, d, held)]
+        if jumps:
+            alerts.send(f"marking of book {BOOK} is waiting: {'; '.join(jumps)}")
     return n
