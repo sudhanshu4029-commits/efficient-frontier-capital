@@ -178,3 +178,16 @@ def data_fundamentals(symbols: list[str]) -> None:
     src = CsvExportSource(s.path(s.raw_dir) / "fundamentals")
     for sym, n in ingest(_open_db(), src, symbols).items():
         typer.echo(f"{sym}: {n} rows")
+
+
+research_app = typer.Typer(no_args_is_help=True)
+app.add_typer(research_app, name="research")
+
+
+@research_app.command("model")
+def research_model(symbol: str) -> None:
+    """Build research/private/<SYMBOL>/model.xlsx from assumptions.yaml (created if missing)."""
+    from efc.research.model_builder import build_company_model, load_assumptions
+
+    con = _open_db()
+    typer.echo(str(build_company_model(con, symbol, load_assumptions(con, symbol))))

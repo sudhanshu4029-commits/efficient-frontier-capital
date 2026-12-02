@@ -38,6 +38,8 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-02 | nse_daily_files | NSE bhavcopy and index-close files for the last 5 sessions fill missing Yahoo values and replace any that differ by > 0.5%; the index close always comes from NSE | On 2 Dec Yahoo lacked the 1 Dec close for 17 of 100 members. Where both have a price they agree. |
 | 2026-12-02 | unexplained_jump | A member's one-day move > 35% with no recorded split blocks B's decision until the split appears or the move is confirmed with `efc data review` | A bonus issue posted late would otherwise look like a 50% loss. |
 | 2026-12-02 | fundamentals_source | Per-company Excel export in the Screener.in layout, dropped into `data/raw/fundamentals/`; no paid vendor. Free fallback: exchange XBRL filings and annual reports | A paid source needs Sudhanshu's approval. Filing dates come from `filing_dates.csv`; without one, SEBI's deadline (60 days annual, 45 quarterly). Capex = change in net block and CWIP + depreciation. |
+| 2026-12-02 | dcf_inputs | Beta from the 60-month SCL; r_f = latest monthly rate annualised; equity risk premium = mean IIMA market premium over its whole history ×12 (8.6%, Nov 1993 to Dec 2025) | Fixed before any company is valued. Used only in company models, never in B. |
+| 2026-12-02 | dcf_scenarios | Bear / bull shifts: growth ∓3 points, EBITDA margin ∓2 points, terminal growth −1 / +0.5 points | Starting values in blue cells; the analyst owns them. |
 
 ## Execution Guide p. 16 parameters (fixed 2026-12-02, before B's first live run)
 
