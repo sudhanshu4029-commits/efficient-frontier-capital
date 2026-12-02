@@ -24,7 +24,7 @@ def stress(
     unknown) times the index's move."""
     cfg = (config or scenarios())[scenario]
     if "largest_sector" in cfg:
-        sec = pd.Series(dict(con.execute("select symbol, sector from universe").fetchall()))
+        sec = pd.Series(dict(con.execute("select symbol, sector from sectors").fetchall()))
         by = weights.groupby(sec.reindex(weights.index).fillna("UNKNOWN")).sum()
         return float(by.max() * cfg["largest_sector"])
     a, b = cfg["start"], cfg["end"]

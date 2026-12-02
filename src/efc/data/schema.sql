@@ -40,3 +40,5 @@ CREATE TABLE IF NOT EXISTS events (id VARCHAR PRIMARY KEY, symbol VARCHAR, type 
 CREATE TABLE IF NOT EXISTS challenges (view_id VARCHAR, counter_case VARCHAR, strength VARCHAR, sources JSON, created_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS filing_prints (fp VARCHAR PRIMARY KEY, url VARCHAR);
 CREATE TABLE IF NOT EXISTS cycle_steps (cycle_date DATE, step VARCHAR, book VARCHAR, status VARCHAR, payload JSON, done_at TIMESTAMP, PRIMARY KEY (cycle_date, step, book));
+CREATE TABLE IF NOT EXISTS past_universe (symbol VARCHAR PRIMARY KEY, sector VARCHAR, downloaded_at TIMESTAMP);
+CREATE VIEW IF NOT EXISTS sectors AS SELECT symbol, sector FROM universe UNION ALL SELECT symbol, sector FROM past_universe WHERE symbol NOT IN (SELECT symbol FROM universe);

@@ -176,6 +176,18 @@ def live_rehearse(ai: bool = typer.Option(True, help="Run the AI desks too")) ->
     typer.echo(rehearse(ai))
 
 
+@data_app.command("past-members")
+def data_past_members() -> None:
+    """Fetch prices of companies that have left the Nifty 100 (once, for backtests)."""
+    from efc.config import get_settings
+    from efc.data.load import PRICE_START
+    from efc.data.past_members import download_past
+
+    s = get_settings()
+    for k, v in download_past(_open_db(), s.path(s.raw_dir), PRICE_START).items():
+        typer.echo(f"{k}: {len(v)} {', '.join(v)}")
+
+
 @data_app.command("fundamentals")
 def data_fundamentals(symbols: list[str]) -> None:
     """Load company exports from data/raw/fundamentals/ (any file name)."""

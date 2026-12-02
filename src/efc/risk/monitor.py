@@ -62,7 +62,7 @@ def monitor(con, book: str, as_of: date, config: dict | None = None) -> RiskRepo
     known = w[held.notna().sum() >= 12]
     known = known / known.sum()
     betas = run_scl(con, as_of, s.window_months, s.min_obs_months)["beta"]
-    sectors = pd.Series(dict(con.execute("select symbol, sector from universe").fetchall()))
+    sectors = pd.Series(dict(con.execute("select symbol, sector from sectors").fetchall()))
     by_sector = w.groupby(sectors.reindex(w.index).fillna("UNKNOWN")).sum()
 
     cov = lw_cov_unbalanced(held[known.index]) / 12

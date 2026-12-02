@@ -51,7 +51,7 @@ def b_inputs(con, as_of: date, settings) -> BInputs | None:
     cov = lw_cov_unbalanced(wide[syms])
     w_mkt = w_mkt / w_mkt.sum()
     lam = max(implied_lambda(mkt), LAMBDA_FLOOR)
-    sectors = pd.Series(dict(con.execute("select symbol, sector from universe").fetchall()))
+    sectors = pd.Series(dict(con.execute("select symbol, sector from sectors").fetchall()))
     adv = adv_inr(con, as_of).reindex(syms).fillna(0.0)
     # A restricted name can't be bought, so it leaves the book instead of vetoing it every week.
     adv[adv.index.isin(compliance.restricted())] = 0.0

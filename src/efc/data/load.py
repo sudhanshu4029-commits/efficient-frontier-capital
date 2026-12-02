@@ -12,6 +12,7 @@ from efc.config import CONFIG_DIR
 from efc.data import benchmark, factors, nse_daily
 from efc.data.checks import flag_daily_jumps, flag_outliers, store_flags
 from efc.data.membership import build_membership
+from efc.data.past_members import merge_past
 from efc.data.prices import (
     YFinanceSource,
     complete_rows,
@@ -162,6 +163,9 @@ def refresh(con, raw_dir: Path, download: bool = True, through: date | None = No
     pfile = max(pfold.glob("*.parquet"), key=lambda p: p.stat().st_mtime)
     raw, out["carried_over"] = _carry_over(con, pd.read_parquet(pfile), needed_symbols(con))
     raw = nse_daily.apply_prices(raw, raw_dir)
+    past = _latest(raw_dir, "past_members")
+    if past:  # after the NSE files, which would otherwise bring past names up to today
+        raw = merge_past(raw, pd.read_parquet(past / "prices.parquet"))
     daily = complete_rows(raw)
     _check_not_partial(con, daily)
     uni = _latest(raw_dir, "nifty100")
@@ -169,13 +173,27 @@ def refresh(con, raw_dir: Path, download: bool = True, through: date | None = No
     store_universe(con, cons, _stamp(uni))
     changes_csv = CONFIG_DIR / "nifty100_changes.csv"
     changes = pd.read_csv(changes_csv, parse_dates=["date"]) if changes_csv.exists() else None
-    out["membership_mode"] = build_membership(con, cons, changes)
+    ren_csv = CONFIG_DIR / "symbol_renames.csv"
+    renames = dict(pd.read_csv(ren_csv).values) if ren_csv.exists() else {}
+    out["membership_mode"] = build_membership(con, cons, changes, renames=renames)
     shares = _newest(raw_dir, "nifty100/*/shares.csv")
     if shares:
         sh = pd.read_csv(shares)
         con.execute("delete from shares_outstanding")
         insert_df(con, "insert into shares_outstanding select symbol, shares, dl, dl from _df",
                   sh.assign(dl=_stamp(shares.parent)))
+    con.execute("delete from past_universe")
+    if past:
+        info = pd.read_csv(past / "names.csv").assign(dl=_stamp(past))
+        own = CONFIG_DIR / "past_sectors.csv"
+        if own.exists():
+            info["sector"] = info["sector"].fillna(
+                info["symbol"].map(dict(pd.read_csv(own)[["symbol", "sector"]].values)))
+        insert_df(con, "insert into past_universe select symbol, sector, dl from _df "
+                  "where sector is not null", info)
+        insert_df(con, "insert into shares_outstanding select symbol, shares, dl, dl from _df "
+                  "where shares is not null and symbol not in "
+                  "(select symbol from shares_outstanding)", info)
 
     con.execute("delete from prices_daily")
     out["prices"] = store_prices(con, daily, _stamp(pfold))

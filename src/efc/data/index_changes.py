@@ -17,7 +17,8 @@ HEADING = re.compile(
 )
 ROW = re.compile(r"^\s*\d{1,3}\s+(?P<name>\S.*?)\s+(?P<symbol>[A-Z0-9][A-Z0-9&\-]{1,14})\s*$", re.M)
 SIDE = re.compile(
-    r"compan(?:y|ies)\s+(?:is|are|will\s+be)\s+(?:being\s+)?(excluded|included)", re.I
+    r"(?:compan(?:y|ies)|scrips?|stocks?|securit(?:y|ies))\s+(?:is|are|will\s+be)\s+(?:being\s+)?(excluded|included)",
+    re.I,
 )
 EFFECTIVE = re.compile(r"effective\s+(?:from\s+)?([A-Z][a-z]+)\s*(\d{1,2})\s*,\s*(\d{4})")
 

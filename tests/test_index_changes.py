@@ -99,3 +99,8 @@ def test_a_missing_return_is_a_gap_too(con):
     gaps = build_membership(con, pd.DataFrame({"symbol": ["ABB"]}), ch, return_gaps=True)
     assert "ABB" in members_on(date(2019, 1, 1), con) and "ABB" in members_on(date(2026, 1, 1), con)
     assert gaps == ["ABB left 2019-09-27 and its return is missing"]
+
+
+def test_2016_wording_scrips():
+    c = parse_release(OWN.replace("companies are", "scrips are").replace("company is", "scrip is"))
+    assert set(c.out) == {"DLF", "L&TFH"}

@@ -1,0 +1,271 @@
+date,symbol,action,company,source
+2012-09-28,ANDHRABANK,exclude,Andhra Bank,ind_prs16082012.pdf
+2012-09-28,BEL,exclude,Bharat Electronics Ltd.,ind_prs16082012.pdf
+2012-09-28,STER,exclude,Sterlite Industries (India) Ltd.,ind_prs16082012.pdf
+2012-09-28,APOLLOHOSP,include,Apollo Hospitals Enterprises Ltd.,ind_prs16082012.pdf
+2012-09-28,BAJAJHLDNG,include,Bajaj Holdings & Investment Ltd.,ind_prs16082012.pdf
+2012-09-28,GODREJCP,include,Godrej Consumer Products Ltd.,ind_prs16082012.pdf
+2013-04-01,BIOCON,exclude,Biocon Ltd.,ind_prs13022013.pdf
+2013-04-01,GMRINFRA,exclude,GMR Infrastructure Ltd.,ind_prs13022013.pdf
+2013-04-01,TORNTPOWER,exclude,Torrent Power Ltd.,ind_prs13022013.pdf
+2013-04-01,WIPRO,exclude,Wipro Ltd.,ind_prs13022013.pdf
+2013-04-01,BAJAJFINSV,include,Bajaj Finserv Ltd.,ind_prs13022013.pdf
+2013-04-01,NMDC,include,NMDC Ltd.,ind_prs13022013.pdf
+2013-04-01,TATAGLOBAL,include,Tata Global Beverages Ltd.,ind_prs13022013.pdf
+2013-04-01,UBL,include,United Breweries Ltd.,ind_prs13022013.pdf
+2013-09-27,ASHOKLEY,exclude,,ind_prs27082013.pdf
+2013-09-27,INDHOTEL,exclude,,ind_prs27082013.pdf
+2013-09-27,RELINFRA,exclude,,ind_prs27082013.pdf
+2013-09-27,M&MFIN,include,Mahindra & Mahindra Financial Services Ltd.,ind_prs27082013.pdf
+2013-09-27,OIL,include,Oil India Ltd.,ind_prs27082013.pdf
+2013-09-27,WIPRO,include,Wipro Ltd.,ind_prs27082013.pdf
+2014-03-28,IDBI,exclude,,ind_prs27022014.pdf
+2014-03-28,JPASSOCIAT,exclude,,ind_prs27022014.pdf
+2014-03-28,INFRATEL,include,Bharti Infratel Ltd.,ind_prs27022014.pdf
+2014-03-28,INGVYSYABK,include,ING Vysya Bank Ltd.,ind_prs27022014.pdf
+2014-09-19,MCDOWELL-N,exclude,United Spirits Ltd.,ind_prs20082014.pdf
+2014-09-19,MPHASIS,exclude,MphasiS Ltd.,ind_prs20082014.pdf
+2014-09-19,AUROPHARMA,include,Aurobindo Pharma Ltd.,ind_prs20082014.pdf
+2014-09-19,MOTHERSUMI,include,Motherson Sumi Systems Ltd.,ind_prs20082014.pdf
+2015-03-27,DLF,exclude,DLF Ltd.,ind_prs20022015.pdf
+2015-03-27,JINDALSTEL,exclude,Jindal Steel & Power Ltd.,ind_prs20022015.pdf
+2015-03-27,IBULHSGFIN,include,Indiabulls Housing Finance Ltd.,ind_prs20022015.pdf
+2015-03-27,MCDOWELL-N,include,United Spirits Ltd.,ind_prs20022015.pdf
+2015-09-28,CROMPGREAV,exclude,Crompton Greaves Ltd.,ind_prs24082015.pdf
+2015-09-28,RPOWER,exclude,Reliance Power Ltd.,ind_prs12082015.pdf
+2015-09-28,UNIONBANK,exclude,Union Bank of India,ind_prs12082015.pdf
+2015-09-28,ASHOKLEY,include,Ashok Leyland Ltd.,ind_prs24082015.pdf
+2015-09-28,MARICO,include,Marico Ltd.,ind_prs12082015.pdf
+2015-09-28,SUNDARMFIN,include,Sundaram Finance Ltd.,ind_prs12082015.pdf
+2016-04-01,BAJAJHLDNG,exclude,Bajaj Holdings & Investment Ltd.,ind_prs22022016_2.pdf
+2016-04-01,BANKINDIA,exclude,Bank of India,ind_prs22022016_2.pdf
+2016-04-01,CANBK,exclude,Canara Bank,ind_prs22022016_2.pdf
+2016-04-01,EXIDEIND,exclude,Exide Industries Ltd.,ind_prs22022016_2.pdf
+2016-04-01,FEDERALBNK,exclude,Federal Bank Ltd.,ind_prs22022016_2.pdf
+2016-04-01,M&MFIN,exclude,Mahindra & Mahindra Financial Services Ltd.,ind_prs22022016_2.pdf
+2016-04-01,MRF,exclude,MRF Ltd.,ind_prs22022016_2.pdf
+2016-04-01,PETRONET,exclude,Petronet LNG Ltd.,ind_prs22022016_2.pdf
+2016-04-01,RELCAPITAL,exclude,Reliance Capital Ltd.,ind_prs22022016_2.pdf
+2016-04-01,RELINFRA,exclude,Reliance Infrastructure Ltd.,ind_prs22022016_2.pdf
+2016-04-01,SUNDARMFIN,exclude,Sundaram Finance Ltd.,ind_prs22022016_2.pdf
+2016-04-01,TATACHEM,exclude,Tata Chemicals Ltd.,ind_prs22022016_2.pdf
+2016-04-01,TATAGLOBAL,exclude,Tata Global Beverages Ltd.,ind_prs22022016_2.pdf
+2016-04-01,ABB,include,ABB India Ltd.,ind_prs22022016_2.pdf
+2016-04-01,BAJFINANCE,include,Bajaj Finance Ltd.,ind_prs22022016_2.pdf
+2016-04-01,BEL,include,Bharat Electronics Ltd.,ind_prs22022016_2.pdf
+2016-04-01,CADILAHC,include,Cadila Healthcare Ltd.,ind_prs22022016_2.pdf
+2016-04-01,CASTROLIND,include,Castrol India Ltd.,ind_prs22022016_2.pdf
+2016-04-01,DLF,include,DLF Ltd.,ind_prs22022016_2.pdf
+2016-04-01,EMAMILTD,include,Emami Ltd.,ind_prs22022016_2.pdf
+2016-04-01,HINDZINC,include,Hindustan Zinc Ltd.,ind_prs22022016_2.pdf
+2016-04-01,NHPC,include,NHPC Ltd.,ind_prs22022016_2.pdf
+2016-04-01,PGHH,include,Procter & Gamble Hygiene & Health Care Ltd.,ind_prs22022016_2.pdf
+2016-04-01,PIDILITIND,include,Pidilite Industries Ltd.,ind_prs22022016_2.pdf
+2016-04-01,SHREECEM,include,Shree Cement Ltd.,ind_prs22022016_2.pdf
+2016-04-01,TATAMTRDVR,include,Tata Motors Ltd. (DVR) *,ind_prs22022016_2.pdf
+2016-04-01,TORNTPHARM,include,Torrent Pharmaceuticals Ltd.,ind_prs22022016_2.pdf
+2016-09-30,RCOM,exclude,Reliance Communications Ltd.,ind_prs12082016.pdf
+2016-09-30,RECLTD,exclude,Rural Electrification Corporation Ltd.,ind_prs12082016.pdf
+2016-09-30,INDIGO,include,InterGlobe Aviation Ltd.,ind_prs12082016.pdf
+2016-09-30,PEL,include,Piramal Enterprises Ltd.,ind_prs12082016.pdf
+2016-11-15,CAIRN,exclude,Cairn India Ltd.,ind_prs17102016.pdf
+2016-11-15,HAVELLS,include,Havells India Ltd.,ind_prs17102016.pdf
+2017-03-31,APOLLOHOSP,exclude,Apollo Hospitals Enterprises Ltd.,ind_prs16022017.pdf
+2017-03-31,BHARATFORG,exclude,Bharat Forge Ltd.,ind_prs16022017.pdf
+2017-03-31,CASTROLIND,exclude,Castrol India Ltd.,ind_prs16022017.pdf
+2017-03-31,ICICIPRULI,include,ICICI Prudential Life Insurance Company Ltd.,ind_prs16022017.pdf
+2017-03-31,PETRONET,include,Petronet LNG Ltd.,ind_prs16022017.pdf
+2017-03-31,RECLTD,include,Rural Electrification Corporation Ltd.,ind_prs16022017.pdf
+2017-05-26,GRASIM,exclude,Grasim Industries Ltd.,ind_prs27042017.pdf
+2017-05-26,SUNTV,include,Sun TV Network Ltd.,ind_prs27042017.pdf
+2017-09-29,DIVISLAB,exclude,Divi's Laboratories Ltd.,ind_prs28082017.pdf
+2017-09-29,UBL,exclude,United Breweries Ltd.,ind_prs28082017.pdf
+2017-09-29,DMART,include,Avenue Supermarts Ltd.,ind_prs28082017.pdf
+2017-09-29,MRF,include,MRF Ltd.,ind_prs28082017.pdf
+2018-04-02,GLAXO,exclude,Glaxosmithkline Pharmaceuticals Ltd.,ind_prs21022018.pdf
+2018-04-02,GLENMARK,exclude,Glenmark Pharmaceuticals Ltd.,ind_prs21022018.pdf
+2018-04-02,GSKCONS,exclude,GlaxoSmithkline Consumer Healthcare Ltd.,ind_prs21022018.pdf
+2018-04-02,TATAPOWER,exclude,Tata Power Co. Ltd.,ind_prs21022018.pdf
+2018-04-02,TORNTPHARM,exclude,Torrent Pharmaceuticals Ltd.,ind_prs21022018.pdf
+2018-04-02,ABCAPITAL,include,Aditya Birla Capital Ltd.,ind_prs21022018.pdf
+2018-04-02,GICRE,include,General Insurance Corporation of India,ind_prs21022018.pdf
+2018-04-02,GRASIM,include,Grasim Industries Ltd.,ind_prs21022018.pdf
+2018-04-02,L&TFH,include,L&T Finance Holdings Ltd.,ind_prs21022018.pdf
+2018-04-02,SBILIFE,include,SBI Life Insurance Company Ltd.,ind_prs21022018.pdf
+2018-09-28,CUMMINSIND,exclude,Cummins India Ltd.,ind_prs28082018.pdf
+2018-09-28,EMAMILTD,exclude,Emami Ltd.,ind_prs28082018.pdf
+2018-09-28,PFC,exclude,Power Finance Corporation Ltd.,ind_prs28082018.pdf
+2018-09-28,PNB,exclude,Punjab National Bank,ind_prs28082018.pdf
+2018-09-28,RECLTD,exclude,Rural Electrification Corporation Ltd.,ind_prs28082018.pdf
+2018-09-28,BANDHANBNK,include,Bandhan Bank Ltd.,ind_prs28082018.pdf
+2018-09-28,BIOCON,include,Biocon Ltd.,ind_prs28082018.pdf
+2018-09-28,HDFCLIFE,include,HDFC Standard Life Insurance Company Ltd.,ind_prs28082018.pdf
+2018-09-28,ICICIGI,include,ICICI Lombard General Insurance Company Ltd.,ind_prs28082018.pdf
+2018-09-28,NIACL,include,The New India Assurance Company Ltd.,ind_prs28082018.pdf
+2019-03-29,ABCAPITAL,exclude,Aditya Birla Capital Ltd.,ind_prs25022019.pdf
+2019-03-29,BEL,exclude,Bharat Electronics Ltd.,ind_prs25022019.pdf
+2019-03-29,LICHSGFIN,exclude,LIC Housing Finance Ltd.,ind_prs25022019.pdf
+2019-03-29,OIL,exclude,Oil India Ltd.,ind_prs25022019.pdf
+2019-03-29,SUNTV,exclude,Sun TV Network Ltd.,ind_prs25022019.pdf
+2019-03-29,BAJAJHLDNG,include,Bajaj Holdings & Investment Ltd.,ind_prs25022019.pdf
+2019-03-29,DIVISLAB,include,Divi's Laboratories Ltd.,ind_prs25022019.pdf
+2019-03-29,HDFCAMC,include,HDFC Asset Management Company Ltd.,ind_prs25022019.pdf
+2019-03-29,PAGEIND,include,Page Industries Ltd.,ind_prs25022019.pdf
+2019-03-29,UBL,include,United Breweries Ltd.,ind_prs25022019.pdf
+2019-09-27,ABB,exclude,ABB India Ltd.*,ind_prs28082019.pdf
+2019-09-27,BHEL,exclude,Bharat Heavy Electricals Ltd.,ind_prs28082019.pdf
+2019-09-27,MRF,exclude,MRF Ltd.,ind_prs28082019.pdf
+2019-09-27,SAIL,exclude,Steel Authority of India Ltd.,ind_prs28082019.pdf
+2019-09-27,BERGEPAINT,include,Berger Paints India Ltd.,ind_prs28082019.pdf
+2019-09-27,NESTLEIND,include,Nestle India Ltd.,ind_prs28082019.pdf
+2019-09-27,PFC,include,Power Finance Corporation Ltd.,ind_prs28082019.pdf
+2019-09-27,PNB,include,Punjab National Bank,ind_prs28082019.pdf
+2020-03-27,ASHOKLEY,exclude,Ashok Leyland Ltd.,ind_prs18022020.pdf
+2020-03-27,IBULHSGFIN,exclude,Indiabulls Housing Finance Ltd.,ind_prs18022020.pdf
+2020-03-27,IDEA,exclude,Vodafone Idea Ltd.,ind_prs18022020.pdf
+2020-03-27,L&TFH,exclude,L&T Finance Holdings Ltd.,ind_prs18022020.pdf
+2020-03-27,YESBANK,exclude,Yes Bank Ltd.,ind_prs18022020.pdf
+2020-03-27,ADANITRANS,include,Adani Transmission Ltd.,ind_prs18022020.pdf
+2020-03-27,IDBI,include,IDBI Bank Ltd.,ind_prs18022020.pdf
+2020-03-27,LTI,include,Larsen & Toubro Infotech Ltd.,ind_prs18022020.pdf
+2020-03-27,NAUKRI,include,Info Edge (India) Ltd.,ind_prs18022020.pdf
+2020-03-27,TORNTPHARM,include,Torrent Pharmaceuticals Ltd.,ind_prs18022020.pdf
+2020-07-31,VEDL,exclude,Vedanta Ltd.,ind_prs02072020_1.pdf
+2020-07-31,SBICARD,include,SBI Cards and Payment Services Ltd.,ind_prs02072020_1.pdf
+2020-09-25,NHPC,exclude,NHPC Ltd.,ind_prs20082020.pdf
+2020-09-25,PAGEIND,exclude,Page Industries Ltd.,ind_prs20082020.pdf
+2020-09-25,SRTRANSFIN,exclude,Shriram Transport Finance Co. Ltd.,ind_prs20082020.pdf
+2020-09-25,ZEEL,exclude,Zee Entertainment Enterprises Ltd.,ind_prs20082020.pdf
+2020-09-25,ADANIGREEN,include,Adani Green Energy Ltd.,ind_prs20082020.pdf
+2020-09-25,ALKEM,include,Alkem Laboratories Ltd.,ind_prs20082020.pdf
+2020-09-25,LTI,include,Larsen & Toubro Infotech Ltd.,ind_prs20082020.pdf
+2020-09-25,TATACONSUM,include,Tata Consumer Products Ltd.,ind_prs20082020.pdf
+2021-03-31,BANKBARODA,exclude,Bank of Baroda,ind_prs23022021.pdf
+2021-03-31,CONCOR,exclude,Container Corporation of India Ltd.,ind_prs23022021.pdf
+2021-03-31,GICRE,exclude,General Insurance Corporation of India,ind_prs23022021.pdf
+2021-03-31,HINDZINC,exclude,Hindustan Zinc Ltd.,ind_prs23022021.pdf
+2021-03-31,OFSS,exclude,Oracle Financial Services Software Ltd.,ind_prs23022021.pdf
+2021-03-31,PFC,exclude,Power Finance Corporation Ltd.,ind_prs23022021.pdf
+2021-03-31,ADANIENT,include,Adani Enterprises Ltd.,ind_prs23022021.pdf
+2021-03-31,APOLLOHOSP,include,Apollo Hospitals Enterprise Ltd.,ind_prs23022021.pdf
+2021-03-31,JUBLFOOD,include,Jubilant Foodworks Ltd.,ind_prs23022021.pdf
+2021-03-31,MRF,include,MRF Ltd.,ind_prs23022021.pdf
+2021-03-31,VEDL,include,Vedanta Ltd.,ind_prs23022021.pdf
+2021-03-31,YESBANK,include,Yes Bank Ltd.,ind_prs23022021.pdf
+2021-09-30,ABBOTINDIA,exclude,,ind_prs23082021.pdf
+2021-09-30,ALKEM,exclude,,ind_prs23082021.pdf
+2021-09-30,MRF,exclude,,ind_prs23082021.pdf
+2021-09-30,PETRONET,exclude,,ind_prs23082021.pdf
+2021-09-30,UBL,exclude,,ind_prs23082021.pdf
+2021-09-30,BANKBARODA,include,,ind_prs23082021.pdf
+2021-09-30,CHOLAFIN,include,,ind_prs23082021.pdf
+2021-09-30,JINDALSTEL,include,,ind_prs23082021.pdf
+2021-09-30,PIIND,include,,ind_prs23082021.pdf
+2021-09-30,SAIL,include,,ind_prs23082021.pdf
+2022-03-31,AUROPHARMA,exclude,Aurobindo Pharma Ltd.,ind_prs24022022_1.pdf
+2022-03-31,HINDPETRO,exclude,Hindustan Petroleum Corporation Ltd.,ind_prs24022022_1.pdf
+2022-03-31,IGL,exclude,Indraprastha Gas Ltd.,ind_prs24022022_1.pdf
+2022-03-31,JINDALSTEL,exclude,Jindal Steel & Power Ltd.,ind_prs24022022_1.pdf
+2022-03-31,YESBANK,exclude,Yes Bank Ltd.,ind_prs24022022_1.pdf
+2022-03-31,MINDTREE,include,MindTree Ltd.,ind_prs24022022_1.pdf
+2022-03-31,NYKAA,include,FSN E-Commerce Ventures Ltd.,ind_prs24022022_1.pdf
+2022-03-31,PAYTM,include,One 97 Communications Ltd.,ind_prs24022022_1.pdf
+2022-03-31,SRF,include,SRF Ltd.,ind_prs24022022_1.pdf
+2022-03-31,ZOMATO,include,Zomato Ltd.,ind_prs24022022_1.pdf
+2022-09-30,JUBLFOOD,exclude,Jubilant Foodworks Ltd.,ind_prs01092022.pdf
+2022-09-30,LUPIN,exclude,Lupin Ltd.,ind_prs01092022.pdf
+2022-09-30,MINDTREE,exclude,MindTree Ltd.*,ind_prs01092022.pdf
+2022-09-30,PNB,exclude,Punjab National Bank,ind_prs01092022.pdf
+2022-09-30,SAIL,exclude,Steel Authority of India Ltd.,ind_prs01092022.pdf
+2022-09-30,ZYDUSLIFE,exclude,Zydus Lifesciences Ltd.,ind_prs01092022.pdf
+2022-09-30,ATGL,include,Adani Total Gas Ltd.,ind_prs01092022.pdf
+2022-09-30,BEL,include,Bharat Electronics Ltd.,ind_prs01092022.pdf
+2022-09-30,HAL,include,Hindustan Aeronautics Ltd.,ind_prs01092022.pdf
+2022-09-30,IRCTC,include,Indian Railway Catering and Tourism Corporation Ltd.,ind_prs01092022.pdf
+2022-09-30,MOTHERSON,include,Samvardhana Motherson International Ltd.,ind_prs01092022.pdf
+2022-09-30,MPHASIS,include,MphasiS Ltd.,ind_prs01092022.pdf
+2023-03-31,BANDHANBNK,exclude,Bandhan Bank Ltd.,ind_prs17022023_1.pdf
+2023-03-31,BIOCON,exclude,Biocon Ltd.,ind_prs17022023_1.pdf
+2023-03-31,GLAND,exclude,Gland Pharma Ltd.,ind_prs17022023_1.pdf
+2023-03-31,MPHASIS,exclude,MphasiS Ltd.,ind_prs17022023_1.pdf
+2023-03-31,PAYTM,exclude,One 97 Communications Ltd.,ind_prs17022023_1.pdf
+2023-03-31,ABB,include,ABB India Ltd.,ind_prs17022023_1.pdf
+2023-03-31,AWL,include,Adani Wilmar Ltd.,ind_prs17022023_1.pdf
+2023-03-31,CANBK,include,Canara Bank,ind_prs17022023_1.pdf
+2023-03-31,PAGEIND,include,Page Industries Ltd.,ind_prs17022023_1.pdf
+2023-03-31,VBL,include,Varun Beverages Ltd.,ind_prs17022023_1.pdf
+2023-07-13,HDFC,exclude,Housing Development Finance Corporation Ltd.,ind_prs04072023.pdf
+2023-07-13,JINDALSTEL,include,Jindal Steel & Power Ltd.,ind_prs04072023.pdf
+2023-09-29,ACC,exclude,ACC Ltd.,ind_prs17082023.pdf
+2023-09-29,HDFCAMC,exclude,HDFC Asset Management Company Ltd.,ind_prs17082023.pdf
+2023-09-29,INDUSTOWER,exclude,Indus Towers Ltd.,ind_prs17082023.pdf
+2023-09-29,NYKAA,exclude,FSN E-Commerce Ventures Ltd.,ind_prs17082023.pdf
+2023-09-29,PAGEIND,exclude,Page Industries Ltd.,ind_prs17082023.pdf
+2023-09-29,PNB,include,Punjab National Bank,ind_prs17082023.pdf
+2023-09-29,SHRIRAMFIN,include,Shriram Finance Ltd.,ind_prs17082023.pdf
+2023-09-29,TATAMTRDVR,include,Tata Motors Ltd. DVR,ind_prs17082023.pdf
+2023-09-29,TRENT,include,Trent Ltd.,ind_prs17082023.pdf
+2023-09-29,TVSMOTOR,include,TVS Motor Company Ltd.,ind_prs17082023.pdf
+2023-09-29,ZYDUSLIFE,include,Zydus Lifesciences Ltd.,ind_prs17082023.pdf
+2024-03-28,AWL,exclude,Adani Wilmar Ltd.,ind_prs28022024.pdf
+2024-03-28,MUTHOOTFIN,exclude,Muthoot Finance Ltd.,ind_prs28022024.pdf
+2024-03-28,PGHH,exclude,Procter & Gamble Hygiene & Health Care Ltd.,ind_prs28022024.pdf
+2024-03-28,PIIND,exclude,PI Industries Ltd.,ind_prs28022024.pdf
+2024-03-28,UPL,exclude,UPL Ltd.,ind_prs28022024.pdf
+2024-03-28,ADANIPOWER,include,Adani Power Ltd.,ind_prs28022024.pdf
+2024-03-28,IRFC,include,Indian Railway Finance Corporation Ltd.,ind_prs28022024.pdf
+2024-03-28,JIOFIN,include,Jio Financial Services Ltd.,ind_prs28022024.pdf
+2024-03-28,PFC,include,Power Finance Corporation Ltd.,ind_prs28022024.pdf
+2024-03-28,RECLTD,include,REC Ltd.,ind_prs28022024.pdf
+2024-09-30,BERGEPAINT,exclude,Berger Paints India Ltd.,ind_prs23082024.pdf
+2024-09-30,COLPAL,exclude,Colgate Palmolive (India) Ltd.,ind_prs23082024.pdf
+2024-09-30,MARICO,exclude,Marico Ltd.,ind_prs23082024.pdf
+2024-09-30,SBICARD,exclude,SBI Cards and Payment Services Ltd.,ind_prs23082024.pdf
+2024-09-30,SRF,exclude,SRF Ltd.,ind_prs23082024.pdf
+2024-09-30,BHEL,include,Bharat Heavy Electricals Ltd.,ind_prs23082024.pdf
+2024-09-30,JSWENERGY,include,JSW Energy Ltd.,ind_prs23082024.pdf
+2024-09-30,LODHA,include,Macrotech Developers Ltd.,ind_prs23082024.pdf
+2024-09-30,NHPC,include,NHPC Ltd.,ind_prs23082024.pdf
+2024-09-30,UNIONBANK,include,Union Bank of India,ind_prs23082024.pdf
+2025-03-28,ATGL,exclude,Adani Total Gas Ltd.,ind_prs21022025.pdf
+2025-03-28,BHEL,exclude,Bharat Heavy Electricals Ltd.,ind_prs21022025.pdf
+2025-03-28,IRCTC,exclude,Indian Railway Catering and Tourism Corporation Ltd.,ind_prs21022025.pdf
+2025-03-28,NHPC,exclude,NHPC Ltd.,ind_prs21022025.pdf
+2025-03-28,UNIONBANK,exclude,Union Bank of India,ind_prs21022025.pdf
+2025-03-28,BAJAJHFL,include,Bajaj Housing Finance Ltd.,ind_prs21022025.pdf
+2025-03-28,CGPOWER,include,CG Power and Industrial Solutions Ltd.,ind_prs21022025.pdf
+2025-03-28,HYUNDAI,include,Hyundai Motor India Ltd.,ind_prs21022025.pdf
+2025-03-28,INDHOTEL,include,Indian Hotels Co. Ltd.,ind_prs21022025.pdf
+2025-03-28,SWIGGY,include,Swiggy Ltd.,ind_prs21022025.pdf
+2025-09-30,DABUR,exclude,Dabur India Ltd.,ind_prs22082025.pdf
+2025-09-30,HEROMOTOCO,exclude,Hero MotoCorp Ltd.,ind_prs22082025.pdf
+2025-09-30,ICICIPRULI,exclude,ICICI Prudential Life Insurance Company Ltd.,ind_prs22082025.pdf
+2025-09-30,INDUSINDBK,exclude,IndusInd Bank Ltd.,ind_prs22082025.pdf
+2025-09-30,SWIGGY,exclude,Swiggy Ltd.,ind_prs22082025.pdf
+2025-09-30,ENRIN,include,Siemens Energy India Ltd.,ind_prs22082025.pdf
+2025-09-30,HINDZINC,include,Hindustan Zinc Ltd.,ind_prs22082025.pdf
+2025-09-30,MAXHEALTH,include,Max Healthcare Institute Ltd.,ind_prs22082025.pdf
+2025-09-30,MAZDOCK,include,Mazagoan Dock Shipbuilders Ltd.,ind_prs22082025.pdf
+2025-09-30,SOLARINDS,include,Solar Industries India Ltd.,ind_prs22082025.pdf
+2026-03-30,BAJAJHFL,exclude,Bajaj Housing Finance Ltd.,ind_prs23022026.pdf
+2026-03-30,HAVELLS,exclude,Havells India Ltd.,ind_prs23022026.pdf
+2026-03-30,ICICIGI,exclude,ICICI Lombard General Insurance Company Ltd.,ind_prs23022026.pdf
+2026-03-30,JSWENERGY,exclude,JSW Energy Ltd.,ind_prs23022026.pdf
+2026-03-30,LICI,exclude,Life Insurance Corporation of India,ind_prs23022026.pdf
+2026-03-30,NAUKRI,exclude,Info Edge (India) Ltd.,ind_prs23022026.pdf
+2026-03-30,CUMMINSIND,include,Cummins India Ltd.,ind_prs23022026.pdf
+2026-03-30,HDFCAMC,include,HDFC Asset Management Company Ltd.,ind_prs23022026.pdf
+2026-03-30,MUTHOOTFIN,include,Muthoot Finance Ltd.,ind_prs23022026.pdf
+2026-03-30,TATACAP,include,Tata Capital Ltd.,ind_prs23022026.pdf
+2026-03-30,TMCV,include,Tata Motors Ltd.,ind_prs23022026.pdf
+2026-03-30,UNIONBANK,include,Union Bank of India,ind_prs23022026.pdf
+2026-09-30,INDHOTEL,exclude,Indian Hotels Co. Ltd.,ind_prs10082026.pdf
+2026-09-30,LODHA,exclude,Lodha Developers Ltd.,ind_prs10082026.pdf
+2026-09-30,RECLTD,exclude,REC Ltd.,ind_prs10082026.pdf
+2026-09-30,SHREECEM,exclude,Shree Cement Ltd.,ind_prs10082026.pdf
+2026-09-30,UNITDSPR,exclude,United Spirits Ltd.,ind_prs10082026.pdf
+2026-09-30,BSE,include,BSE Ltd.,ind_prs10082026.pdf
+2026-09-30,IDEA,include,Vodafone Idea Ltd.,ind_prs10082026.pdf
+2026-09-30,POLYCAB,include,Polycab India Ltd.,ind_prs10082026.pdf
+2026-09-30,POWERINDIA,include,Hitachi Energy India Ltd.,ind_prs10082026.pdf
+2026-09-30,VAML,include,Vedanta Aluminium Metal Ltd.,ind_prs10082026.pdf
