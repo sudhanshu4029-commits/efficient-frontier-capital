@@ -263,7 +263,7 @@ def load_assumptions(
     con, symbol: str, as_of: date | None = None, out_dir: Path = PRIVATE
 ) -> Assumptions:
     """The analyst's assumptions.yaml. If absent, write a starting point from up to five years of
-    history (growth fading to 5%) for the analyst to edit. An existing file is never changed."""
+    history (medians; growth fading to 5%) for the analyst to edit. An existing file is never changed."""
     as_of = as_of or date.today()
     f = out_dir / symbol / "assumptions.yaml"
     if not f.exists():
@@ -278,11 +278,11 @@ def load_assumptions(
         g0 = float((rev.iloc[-1] / rev.iloc[0]) ** (1 / max(len(rev) - 1, 1)) - 1)
         a = Assumptions(
             rev_growth=[round(g0 + (g_end - g0) * t / (YEARS - 1), 4) for t in range(YEARS)],
-            ebitda_margin=[round(float((h["ebitda"] / rev).mean()), 4)] * YEARS,
+            ebitda_margin=[round(float((h["ebitda"] / rev).median()), 4)] * YEARS,
             tax_rate=0.25,
-            capex_pct_rev=round(float((h["capex"] / rev).mean()), 4),
+            capex_pct_rev=round(float((h["capex"] / rev).median()), 4),
             nwc_pct_rev=0.05,
-            dep_pct_rev=round(float((h["depreciation"] / rev).mean()), 4),
+            dep_pct_rev=round(float((h["depreciation"] / rev).median()), 4),
             terminal_g=g_end,
             kd=0.08,
             target_de=0.0,

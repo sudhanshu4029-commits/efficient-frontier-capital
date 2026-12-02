@@ -120,3 +120,21 @@ def test_failed_ingest_keeps_the_old_rows(root, tmp_path, monkeypatch):
         ingest(con, src, ["TOYCO"])
     for t in ("fin_annual", "fin_quarterly"):
         assert con.execute(f"select count(*) from {t}").fetchall()[0][0] > 0
+
+
+def test_export_is_found_by_the_company_name_inside_it(root):
+    (root / "TOYCO.csv").rename(root / "Toy Co.csv")  # the name a download gives it
+    src = CsvExportSource(root, {"TOYCO": "Toyco Ltd.", "ITC": "ITC Ltd."})
+    assert not src.annual("TOYCO").empty
+    with pytest.raises(FileNotFoundError, match="ITC"):
+        src.annual("ITC")
+
+
+def test_blank_balance_sheet_cell_is_zero_and_still_checked(root):
+    p = root / "TOYCO.csv"
+    p.write_text(p.read_text().replace("Borrowings,100,90", "Borrowings,,90").replace("Reserves,590,", "Reserves,690,"))
+    a = _wide(CsvExportSource(root).annual("TOYCO")).loc[date(2024, 3, 31)]
+    assert a["borrowings"] == 0 and a["total_liabilities"] == 300 and a["net_debt"] == -60
+    p.write_text(p.read_text().replace("Other Liabilities,300,320", "Other Liabilities,,320"))
+    with pytest.raises(ValueError, match="2024-03-31"):
+        CsvExportSource(root).annual("TOYCO")

@@ -11,6 +11,7 @@ import pandas as pd
 import yaml
 
 from efc.config import CONFIG_DIR
+from efc.data.universe import normal_name
 from efc.db import transaction
 
 CRORE = 1e7
@@ -24,21 +25,31 @@ class FundamentalsSource(Protocol):
 
 
 class CsvExportSource:
-    """Reads <root>/<SYMBOL>.xlsx (sheet "Data Sheet") or .csv, laid out as in line_items.yaml."""
+    """Reads .xlsx (sheet "Data Sheet") or .csv exports laid out as in line_items.yaml. A file is
+    matched by name (<SYMBOL>.xlsx) or else by the company name in its first row."""
 
-    def __init__(self, root: Path):
-        self.root = Path(root)
+    def __init__(self, root: Path, companies: dict[str, str] | None = None):
+        self.root, self.companies = Path(root), companies or {}
         self.cfg = yaml.safe_load((CONFIG_DIR / "line_items.yaml").read_text(encoding="utf-8"))
 
-    def _sheet(self, symbol: str) -> list[list]:
-        xlsx, csv = self.root / f"{symbol}.xlsx", self.root / f"{symbol}.csv"
-        if xlsx.exists():
-            df = pd.read_excel(xlsx, sheet_name="Data Sheet", header=None)
-        elif csv.exists():
-            df = pd.read_csv(csv, header=None)
-        else:
-            raise FileNotFoundError(f"no export for {symbol}: put {symbol}.xlsx in {self.root}")
+    @staticmethod
+    def _read(p: Path) -> list[list]:
+        df = (pd.read_excel(p, sheet_name="Data Sheet", header=None) if p.suffix == ".xlsx"
+              else pd.read_csv(p, header=None))
         return df.values.tolist()
+
+    def _sheet(self, symbol: str) -> list[list]:
+        files = sorted(p for p in self.root.glob("*") if p.suffix in (".xlsx", ".csv")
+                       and p.name != "filing_dates.csv" and not p.name.startswith("~$"))
+        for p in files:
+            if p.stem == symbol:
+                return self._read(p)
+        want = normal_name(self.companies.get(symbol, ""))
+        for p in files if want else []:
+            sheet = self._read(p)
+            if normal_name(str(sheet[0][1])) == want:
+                return sheet
+        raise FileNotFoundError(f"no export for {symbol} in {self.root}")
 
     def _section(self, sheet: list[list], name: str) -> pd.DataFrame:
         """Periods × canonical items for one section of the sheet."""
@@ -78,8 +89,10 @@ class CsvExportSource:
 
     def annual(self, symbol: str) -> pd.DataFrame:
         sheet = self._sheet(symbol)
-        w = pd.concat([self._section(sheet, s) for s in ("annual_pl", "balance_sheet",
-                                                         "cash_flow")], axis=1).sort_index()
+        # The export leaves a zero blank (no borrowings); the balance check below catches real gaps.
+        w = pd.concat([self._section(sheet, "annual_pl"),
+                       self._section(sheet, "balance_sheet").fillna(0.0),
+                       self._section(sheet, "cash_flow")], axis=1).sort_index()
         w["ebitda"] = w["pbt"] + w["interest"] + w["depreciation"] - w["other_income"]
         w["equity"] = w["share_capital"] + w["reserves"]
         w["total_liabilities"] = w["borrowings"] + w["other_liabilities"]
@@ -87,7 +100,7 @@ class CsvExportSource:
         w["shares_out"] = w.pop("shares_count") / CRORE
         w["capex"] = (w["net_block"] + w["cwip"]).diff() + w["depreciation"]
         gap = (w["total_assets"] - w["total_liabilities"] - w["equity"]).abs() / w["total_assets"]
-        bad = gap[gap > BALANCE_TOLERANCE]
+        bad = gap[~(gap <= BALANCE_TOLERANCE)]
         if len(bad):
             raise ValueError(f"{symbol}: balance sheet does not balance for "
                              + ", ".join(map(str, bad.index)))

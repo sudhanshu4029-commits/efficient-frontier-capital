@@ -1,0 +1,14 @@
+# Copy to research/private/<SYMBOL>/thesis.yaml (git-ignored) and write your own. Invented example.
+symbol: EXAMPLE
+thesis: Why the stock is mispriced, in two or three sentences.
+variant_view: What you believe that the market does not.
+catalysts:
+  - {date: 2027-01-15, description: Q3 results}
+kpis:            # direction up = should stay at or above the threshold
+  - {name: operating margin, item: ebitda_margin, direction: up, threshold: 0.24}
+risks:
+  - Pricing pressure from large clients
+kill_criteria:   # what would make you wrong
+  - {item: revenue_growth_yoy, op: "<", value: 0.02, periods: 2}
+updated_at: 2026-12-02T12:00:00
+# Measures: revenue, ebitda, pat, ebitda_margin, pat_margin, and *_growth_yoy for the first three.

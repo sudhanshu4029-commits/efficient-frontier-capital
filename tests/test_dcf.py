@@ -124,3 +124,12 @@ def test_starter_assumptions_come_from_history_and_are_never_overwritten(con, tm
     f = tmp_path / "S00" / "assumptions.yaml"
     f.write_text(f.read_text().replace("tax_rate: 0.25", "tax_rate: 0.3"))
     assert load_assumptions(con, "S00", date(2020, 12, 31), tmp_path).tax_rate == 0.3
+
+
+def test_one_acquisition_year_does_not_set_the_starting_capex(con, tmp_path):
+    from efc.research.model_builder import load_assumptions
+
+    rows = [("S00", fy, i, v, pd.Timestamp(f"{fy}-05-15")) for fy, capex in ((2016, 50.0), (2017, 5000.0), (2018, 50.0))
+            for i, v in (("revenue", 1000.0), ("ebitda", 250.0), ("depreciation", 40.0), ("capex", capex))]
+    insert_df(con, "insert into fin_annual select * from _df", pd.DataFrame(rows, columns=list("abcde")))
+    assert load_assumptions(con, "S00", date(2020, 12, 31), tmp_path).capex_pct_rev == pytest.approx(0.05, abs=0.006)

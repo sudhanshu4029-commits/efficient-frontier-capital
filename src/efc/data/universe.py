@@ -1,5 +1,6 @@
 """Nifty 100 constituents, sectors, and the symbol map for renames and mergers."""
 
+import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -32,6 +33,13 @@ SECTORS = {
     "Diversified": "DIVERSIFIED",
     "Media Entertainment & Publication": "MEDIA",
 }
+
+
+def normal_name(name: str) -> str:
+    """Company name without case, punctuation, exchange codes or Ltd, for matching sources."""
+    name = re.sub(r"\(\d+\)", " ", name.lower()).replace("&", " and ")
+    words = re.sub(r"[^a-z0-9 ]", " ", name).split()
+    return " ".join(w for w in words if w not in ("ltd", "limited", "the"))
 
 
 def to_yf(symbol: str) -> str:

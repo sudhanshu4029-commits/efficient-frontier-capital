@@ -19,7 +19,7 @@ import yaml
 
 from efc import audit
 from efc.config import CONFIG_DIR, get_settings
-from efc.data.universe import resolve
+from efc.data.universe import normal_name, resolve
 from efc.live.calendar import IST, now_ist
 
 NSE_URL = "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml"
@@ -139,22 +139,16 @@ class RssNews(_Feed):
         return hits[0] if len(hits) == 1 else None
 
 
-def _norm(name: str) -> str:
-    name = re.sub(r"\(\d+\)", " ", name.lower()).replace("&", " and ")
-    words = re.sub(r"[^a-z0-9 ]", " ", name).split()
-    return " ".join(w for w in words if w not in ("ltd", "limited", "the"))
-
-
 def _symbol(item: RawItem, names: dict[str, str], members: set[str], con) -> str | None:
     if item.symbol:
         s = resolve(item.symbol, item.published_at.date(), con)
         if s in members:
             return s
     if item.source.startswith("news"):
-        head = f" {_norm(item.title)} "
+        head = f" {normal_name(item.title)} "
         hits = {s for n, s in names.items() if len(n) > 4 and f" {n} " in head}
         return hits.pop() if len(hits) == 1 else None
-    return names.get(_norm(item.title.split(" | ")[0]))
+    return names.get(normal_name(item.title.split(" | ")[0]))
 
 
 def tmp_dir() -> Path:
@@ -168,7 +162,7 @@ def intake(
     """Store items not seen before and return them. A failing source is logged and skipped."""
     tmp = tmp or tmp_dir()
     rows = con.execute("select symbol, company from universe").fetchall()
-    names, members = {_norm(c): s for s, c in rows}, {s for s, _ in rows}
+    names, members = {normal_name(c): s for s, c in rows}, {s for s, _ in rows}
     seen = {r[0] for r in con.execute("select url from events_raw").fetchall()}
     new: list[RawItem] = []
     for src in sources:

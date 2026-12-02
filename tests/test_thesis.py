@@ -115,3 +115,11 @@ def test_missing_quarter_is_not_consecutive(con, tmp_path):
     con.execute("update fin_quarterly set value_inr_cr = 10 where item = 'ebitda'")  # both remaining quarters breach
     save_thesis(_thesis(kill_criteria=[KILL]), tmp_path)
     assert check_theses(con, date(2025, 11, 1), tmp_path) == []
+
+
+def test_example_file_is_valid():
+    import yaml
+
+    from efc.config import CONFIG_DIR
+
+    Thesis(**yaml.safe_load((CONFIG_DIR / "thesis.example.yaml").read_text(encoding="utf-8")))
