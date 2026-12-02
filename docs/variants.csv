@@ -1,0 +1,8 @@
+date,variant,book,start,end,change,status
+2026-12-02,B_current,B,2012-01,2026-11,Baseline theory book with today's index members only (survivorship bias),run
+2026-12-03,B_pit,B,2012-01,2026-11,Same method with the index members of each date,run
+2026-12-03,B_pit_2023,B,2023-01,2026-11,B_pit started in January 2023,run
+2026-12-03,C_pit,C,2012-01,2026-11,B_pit plus the 12-1 momentum view (parameters in decisions.md: momentum_view),run
+2026-12-03,C_pit_2023,C,2023-01,2026-11,C_pit started in January 2023,run
+2026-12-03,D_pit_2023,D,2023-01,2026-11,B_pit plus AI views from past filings,not run
+2026-12-03,E_pit_2023,E,2023-01,2026-11,C_pit plus AI views from past filings,not run
