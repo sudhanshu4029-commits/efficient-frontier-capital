@@ -13,6 +13,7 @@ from efc.desks.events import (
     process_events,
     quote_found,
     score_eval,
+    source_passage,
 )
 from efc.desks.intake import RawItem
 from efc.llm.gateway import configure
@@ -134,3 +135,27 @@ def test_score_eval():
 
     s = score_eval(rows, lambda text, symbol: L)
     assert s == {"n": 2, "relevant": 0.5, "type": 1.0, "materiality": 0.0, "quote_found": 1.0, "failed": 0}
+
+
+FILING = ("Beta Consumer Limited: Unaudited results. Net profit for the quarter declined 38% to Rs 410 crore as raw material "
+          "inflation could not be passed on. Volume growth was negative 4%. The company plans 80 new outlets next year.")
+
+
+def test_garbled_copy_snaps_to_the_real_sentence():
+    real = "Net profit for the quarter declined 38% to Rs 410 crore as raw material inflation could not be passed on."
+    assert source_passage("Net profit for the quarter declined 38% to Rs 41:00 crore as raw material inflation could not be passed on.", FILING) == real
+    assert source_passage(real[:60], FILING) == real[:60]  # an exact part is kept as it is
+    assert source_passage("Volume growth was negative 4%. The company plans 80 new", FILING) in FILING
+
+
+@pytest.mark.parametrize("fake", ["Profit tripled on record margins across every business", "Net profit rose", "",
+                                  "The board approved a buyback of equity shares worth Rs 410 crore"])
+def test_invented_passage_does_not_snap(fake):
+    assert source_passage(fake, FILING) is None
+
+
+def test_event_stores_the_source_text_and_no_invented_figure(fake, tmp_path):
+    fake.script([_answer(quote="Revenue for the quarter rose 12% to Rs 1,2:00 crore, ahead of our guidance.", summary="Revenue rose 21%.")])
+    e = label_event(_item(tmp_path))
+    assert quote_found(e.quote, TEXT) and "1,200" in e.quote
+    assert "21" not in e.summary

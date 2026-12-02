@@ -1,7 +1,7 @@
 """Event labelling: a small model reads a filing and extracts type, materiality and a quote.
 
-The quote must be in the text word for word, or the event is rejected. The same announcement from
-NSE, BSE and the news becomes one event with several sources."""
+The stored quote is always the filing's own words; if none matches, the event is rejected. The same
+announcement from NSE, BSE and the news becomes one event with several sources."""
 
 import hashlib
 import io
@@ -70,6 +70,31 @@ def quote_found(quote: str, text: str) -> bool:
     return len(q) >= MIN_QUOTE and q in _norm(text)
 
 
+def source_passage(quote: str, text: str) -> str | None:
+    """The passage of the text the model meant, word for word, or None. Small models garble digits
+    when copying ("41:00" for "410"), so a near copy is replaced by the real sentence. At least 85%
+    of the quote must match in runs of eight or more characters."""
+    flat = re.sub(r"\s+", " ", text).strip()
+    q = re.sub(r"\s+", " ", quote).strip()
+    if quote_found(q, flat):
+        return q[:300]
+    if len(q) < MIN_QUOTE:
+        return None
+    parts = [p for p in re.split(r"(?<=[.;!?])\s+(?=[A-Z0-9\"'])", flat) if p]
+    windows = parts + [f"{a} {b}" for a, b in zip(parts, parts[1:], strict=False)]
+    best, score = None, 0.0
+    for w in windows:
+        blocks = SequenceMatcher(None, q.lower(), w.lower(), autojunk=False).get_matching_blocks()
+        cover = sum(b.size for b in blocks if b.size >= 8) / len(q)
+        if cover > score + 0.02:  # the shorter window wins a near tie
+            best, score = w, cover
+    return best[:300] if best and score >= 0.85 else None
+
+
+def _figures(s: str) -> set[str]:
+    return {x.replace(",", "") for x in re.findall(r"\d[\d,]*(?:\.\d+)?", s)}
+
+
 def label_text(text: str, symbol: str) -> Label:
     system = PROMPT.read_text(encoding="utf-8")
     body = f"Company: {symbol}\n\n<filing>\n{text[:MAX_CHARS]}\n</filing>"
@@ -80,8 +105,12 @@ def label_event(item: RawItem) -> Event | None:
     """None when the item is routine or its quote is not in the text."""
     text = item.text_path.read_text(encoding="utf-8")
     lab = label_text(text, item.symbol)
-    if not lab.relevant or not quote_found(lab.quote, text):
+    passage = source_passage(lab.quote, text) if lab.relevant else None
+    if passage is None:
         return None
+    if not _figures(lab.summary) <= _figures(text):
+        lab.summary = passage  # a summary with an invented figure is dropped
+    lab.quote = passage
     return Event(
         symbol=item.symbol,
         as_of=item.published_at,
@@ -198,7 +227,7 @@ def score_eval(rows: list[dict], label: Callable[[str, str], Label]) -> dict:
             scored += 1
             ok["type"] += got.type == r["type"]
             ok["materiality"] += got.materiality == r["materiality"]
-            ok["quote_found"] += quote_found(got.quote, r["text"])
+            ok["quote_found"] += source_passage(got.quote, r["text"]) is not None
     n = len(rows) - failed
     out = {"n": len(rows), "relevant": round(ok.pop("relevant") / max(n, 1), 3)}
     return out | {k: round(v / max(scored, 1), 3) for k, v in ok.items()} | {"failed": failed}
