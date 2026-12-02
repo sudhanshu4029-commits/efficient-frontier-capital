@@ -42,6 +42,32 @@ services:
       - ./config:/app/config
       - ./live:/app/live
       - ./reports:/app/reports
+      - ./research:/app/research
+    networks: [efc-net]
+    profiles: [live]
+  # AI desks. Separate from `scheduler`, so a missing Claude login or a slow model can't stop book B.
+  desks:
+    image: efc-app
+    command: ["efc", "live", "scheduler", "--role", "desks"]
+    restart: always   # unless-stopped did not bring it back after Docker Desktop was quit (2 Dec 2026)
+    init: true
+    environment:
+      EFC_OLLAMA_URL: http://ollama:11434
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+      - ./live:/app/live
+      - ./reports:/app/reports
+      - ./research:/app/research
+      - type: bind
+        source: ${USERPROFILE:-~}/.claude/.credentials.json
+        target: /root/.claude/.credentials.json
+        read_only: true
+        bind:
+          create_host_path: false
     networks: [efc-net]
     profiles: [live]
 networks:

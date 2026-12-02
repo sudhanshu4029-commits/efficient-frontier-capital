@@ -1,0 +1,1 @@
+Section: what the committee decided this week and why, book by book: which views moved a book away from theory, what the devil's advocate objected to, and anything that was vetoed, relaxed or missing. Say plainly if a book did nothing different from theory.

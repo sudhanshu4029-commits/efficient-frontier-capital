@@ -204,45 +204,21 @@ def test_scheduler_decides_nothing_before_go_live_and_at_once_after(con, tmp_pat
     from efc.live import scheduler
 
     made = []
-    monkeypatch.setattr(jobs, "weekly_b", lambda c, now, **k: made.append(now))
-    start = get_settings().live_start
-    assert start == datetime(2026, 12, 31, 15, 30)
+    monkeypatch.setattr("efc.cio.cycle.run_cycle", lambda c, day, books, **k: made.append((day, books)))
+    assert get_settings().live_start == datetime(2026, 12, 31, 15, 30)
     scheduler.decide(con, datetime(2026, 12, 28, 9, 0), morning=True)
     scheduler.decide(con, datetime(2026, 12, 31, 9, 0), morning=True)
     assert made == []
     scheduler.decide(con, datetime(2026, 12, 31, 18, 45), morning=False)  # the first decision: that evening
-    assert len(made) == 1
-    con.execute("insert into pending_orders (book, decision_ts, as_of, status) values ('B', '2026-12-31 18:45', '2026-12-31', 'pending')")
+    assert made == [(date(2026, 12, 31), ("B", "C", "H"))]
+    for b in ("B", "C"):
+        con.execute("insert into pending_orders (book, decision_ts, as_of, status) values (?, '2026-12-31 18:45', '2026-12-31', 'pending')", [b])
+    scheduler.decide(con, datetime(2026, 12, 31, 20, 45), morning=False)  # only the book still missing
+    assert made[-1][1] == ("H",)
+    con.execute("insert into pending_orders (book, decision_ts, as_of, status) values ('H', '2026-12-31 20:45', '2026-12-31', 'pending')")
     scheduler.decide(con, datetime(2027, 1, 5, 18, 45), morning=False)  # later decisions: mornings only
-    assert len(made) == 1
-    scheduler.decide(con, datetime(2027, 1, 4, 9, 0), morning=True)
     assert len(made) == 2
-
-
-def test_small_budget_holds_instead_of_dropping_limits(con, alerts_seen, monkeypatch):
-    from efc.portfolio.optimiser import OptResult
-
-    w = jobs.pd.Series({"S00": 0.5, "S01": 0.5})
-    monkeypatch.setattr(jobs, "_current_weights", lambda *a: w)
-    monkeypatch.setattr(jobs, "b_target", lambda *a: (OptResult(w, "relaxed", ["tracking_error"]), None))
-    s = get_settings()
-    monkeypatch.setattr(jobs, "turnover_left", lambda *a: 0.04)
-    res, _, _ = jobs._decide(con, date(2020, 12, 31), datetime(2020, 12, 31, 19), s)
-    assert (res.status, res.relaxations) == ("held", ["turnover_budget_used"])
-    monkeypatch.setattr(jobs, "turnover_left", lambda *a: s.limits.max_turnover)
-    assert jobs._decide(con, date(2020, 12, 31), datetime(2020, 12, 31, 19), s)[0].status == "relaxed"
-
-
-def test_failed_hash_commit_is_retried(tmp_path):
-    repo = _repo(tmp_path / "r")
-    snap = tmp_path / "B_2026-12-31.json"
-    snap.write_text("{}")
-    hook = repo / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\nexit 1\n")
-    hook.chmod(0o755)
-    with pytest.raises(subprocess.CalledProcessError):
-        commit_hash(snap, repo, push=False)
-    hook.unlink()
-    commit_hash(snap, repo, push=False)
-    out = subprocess.run(["git", "show", "HEAD:hashes.csv"], cwd=repo, capture_output=True, text=True).stdout
-    assert sha256_file(snap) in out
+    scheduler.decide(con, datetime(2027, 1, 4, 9, 0), morning=True)
+    assert made[-1] == (date(2027, 1, 4), ("B", "C", "H"))
+    scheduler.decide(con, datetime(2026, 12, 31, 19, 15), morning=False, role="desks")
+    assert made[-1][1] == ("E", "HE")

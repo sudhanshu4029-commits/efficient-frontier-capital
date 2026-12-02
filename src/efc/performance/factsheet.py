@@ -46,3 +46,29 @@ def factsheet(con, book: str, as_of: date, navs: pd.DataFrame | None = None, ben
     p = out_dir / f"factsheet_{book}_{as_of:%Y%m}.html"
     p.write_text(html, encoding="utf-8")
     return p
+
+
+MIN_MONTHS = 6  # returns needed before a factsheet means anything
+
+
+def monthly_pack(con, today: date, out_dir: Path | None = None) -> list[Path]:
+    """Factsheets to the last month-end for every live book with enough history."""
+    end = (pd.Timestamp(today) - pd.offsets.MonthEnd(1)).date()
+    bench = con.execute("select month_end, tri from benchmark where month_end <= ?", [end]).df()
+    bench = bench.set_index(pd.to_datetime(bench["month_end"]))["tri"]
+    if bench.eq(0).all():  # a source without levels: rebuild them from returns
+        r = con.execute("select month_end, ret from benchmark where month_end <= ? order by 1",
+                        [end]).df()
+        bench = pd.Series((1 + r["ret"]).cumprod().to_numpy(), index=pd.to_datetime(r["month_end"]))
+    out = []
+    for (book,) in con.execute("select distinct book from nav order by 1").fetchall():
+        n = con.execute("select date, nav_inr from nav where book = ? and date <= ? order by date",
+                        [book, end]).df()
+        n["month_end"] = pd.to_datetime(n["date"]) + pd.offsets.MonthEnd(0)
+        m = n.groupby("month_end")["nav_inr"].last()
+        both = pd.DataFrame({book: m, "A": bench.reindex(m.index)}).dropna()
+        if len(both) <= MIN_MONTHS:
+            continue
+        both = (both / both.iloc[0]).reset_index(names="month_end")
+        out.append(factsheet(con, book, end, navs=both, out_dir=out_dir, note="Live paper record."))
+    return out

@@ -244,13 +244,14 @@ def _merge_into_store(con, e: Event) -> bool:
     return twin is None
 
 
-def process_events(con, get: Callable[[str], bytes] = http_get) -> int:
+def process_events(con, get: Callable[[str], bytes] = http_get, limit: int | None = None) -> int:
     """Label every kept item once. Returns new events. If no model can be reached it stops and the
-    rest wait; a filing the model keeps answering badly is marked failed and the queue moves on."""
+    rest wait; a filing the model keeps answering badly is marked failed and the queue moves on.
+    `limit`: at most this many items in one call."""
     rows = con.execute(
         "select source, url, title, symbol, published_at, fetched_at, text_path from events_raw "
         "where status = 'kept' order by published_at, url"
-    ).fetchall()
+    ).fetchall()[:limit]
 
     def mark(url: str, status: str, reason: str) -> None:
         con.execute(

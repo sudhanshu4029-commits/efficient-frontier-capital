@@ -10,6 +10,8 @@ def record(con, tier: str, provider: str, model: str, tin: int, tout: int,
 
 
 def month_tokens(con, year: int, month: int) -> int:
+    """Claude tokens this month. Local models are free and don't count."""
     return con.execute(
         "select coalesce(sum(input_tokens + output_tokens), 0) from llm_usage "
-        "where year(ts) = ? and month(ts) = ?", [year, month]).fetchone()[0]
+        "where year(ts) = ? and month(ts) = ? and provider <> 'ollama'",
+        [year, month]).fetchone()[0]

@@ -41,3 +41,19 @@ def expected_close(run_ts: datetime, holidays=None) -> date:
     d = run_ts.date()
     today_closed = is_trading_day(d, holidays) and run_ts.time() >= MARKET_CLOSE
     return d if today_closed else last_trading_day(d, holidays, include=False)
+
+
+def _first_open(d: date, holidays=None) -> date:
+    while not is_trading_day(d, holidays):
+        d += timedelta(days=1)
+    return d
+
+
+def committee_day(d: date, holidays=None) -> date:
+    """The first trading day of d's week (a Monday holiday moves the committee to Tuesday)."""
+    return _first_open(d - timedelta(days=d.weekday()), holidays)
+
+
+def first_trading_day(d: date, holidays=None) -> date:
+    """The first trading day of d's month."""
+    return _first_open(d.replace(day=1), holidays)

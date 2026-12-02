@@ -159,11 +159,19 @@ def live_push_pending(repo: str) -> None:
 
 
 @live_app.command("scheduler")
-def live_scheduler() -> None:
-    """Run the APScheduler loop (used by the app container)."""
+def live_scheduler(role: str = typer.Option("core", help="core | desks")) -> None:
+    """Run the scheduler loop (used by the containers)."""
     from efc.live.scheduler import main
 
-    main()
+    main(role)
+
+
+@live_app.command("rehearse")
+def live_rehearse(ai: bool = typer.Option(True, help="Run the AI desks too")) -> None:
+    """One full cycle for every book on a copy of the database. Touches nothing live."""
+    from efc.cio.rehearsal import rehearse
+
+    typer.echo(rehearse(ai))
 
 
 @data_app.command("fundamentals")

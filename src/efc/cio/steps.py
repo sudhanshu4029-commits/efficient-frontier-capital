@@ -23,6 +23,7 @@ Step = Enum(
     "REFRESH INTAKE TRIAGE LABEL ANALYSE CHALLENGE CHECK CONSTRUCT RISK COMPLIANCE TRADE SNAPSHOT "
     "REPORT",
 )
+LABEL_LIMIT = 10  # the intake job labels through the day; this only catches the last few
 ALL = "*"  # steps shared by every book
 
 
@@ -86,7 +87,7 @@ def prepare_ai(
     if done(con, day, Step.TRIAGE) is None:
         finish(con, day, Step.TRIAGE, ALL, {"kept": len(run_triage(con))})
     if done(con, day, Step.LABEL) is None:
-        finish(con, day, Step.LABEL, ALL, {"new_events": process_events(con)})
+        finish(con, day, Step.LABEL, ALL, {"new_events": process_events(con, limit=LABEL_LIMIT)})
     for sector in _sectors_to_read(con, clock()):
         desk = f"sector:{sector}"
         if done(con, day, Step.ANALYSE, desk) is None:

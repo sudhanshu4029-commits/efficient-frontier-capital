@@ -80,7 +80,7 @@ def prose_problems(text: str, facts: dict) -> list[str]:
     return out
 
 
-def _prose(block: str, facts: dict) -> str:
+def prose_section(block: str, facts: dict) -> str:
     system = (PROMPTS / "report_prose.md").read_text(encoding="utf-8")
     ask = (PROMPTS / f"report_{block}.md").read_text(encoding="utf-8")
     payload = json.dumps(facts, ensure_ascii=False, indent=1)
@@ -230,7 +230,7 @@ def draft_report(
     facts["quotes"] = [
         {"quote": q["quote"][:300], "source": q.get("source", "")} for q in quotes or []
     ]
-    prose = {b: _prose(b, facts) for b in BLOCKS[kind]}
+    prose = {b: prose_section(b, facts) for b in BLOCKS[kind]}
     env = Environment(
         loader=FileSystemLoader(HERE / "templates"),
         undefined=StrictUndefined,

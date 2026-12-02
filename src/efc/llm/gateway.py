@@ -37,6 +37,11 @@ def last_used() -> dict:
     return dict(_state["last"])
 
 
+def settings() -> dict:
+    """The contents of config/llm.yaml in force."""
+    return _config()
+
+
 def has_connection() -> bool:
     return _state["con"] is not None
 
