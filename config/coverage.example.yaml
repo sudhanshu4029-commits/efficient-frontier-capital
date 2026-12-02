@@ -1,0 +1,4 @@
+# Copy to config/coverage.yaml (git-ignored) to change it. Sector → Nifty 100 symbols you cover.
+coverage:
+  IT: [TCS, INFY, HCLTECH, WIPRO]
+  FMCG: [HINDUNILVR, ITC, NESTLEIND, BRITANNIA]
