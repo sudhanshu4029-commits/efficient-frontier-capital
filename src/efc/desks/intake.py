@@ -66,7 +66,7 @@ def _time(text: str) -> datetime:
 
 
 class _Feed:
-    name, url = "", ""
+    name, url, page = "", "", ""
 
     def __init__(self, get: Callable[[str], bytes] = http_get):
         self.get = get
@@ -80,10 +80,8 @@ class _Feed:
             when = _time(e.published)
             if when >= since:
                 title, text = self._title(e), f"{e.title}\n{e.get('description', '')}"
-                symbol = self._symbol_hint(e)
-                out.append(
-                    RawItem(source, e.link, title[:300], symbol, when, now_ist(), None, text)
-                )
+                symbol, link = self._symbol_hint(e), self._link(e, when)
+                out.append(RawItem(source, link, title[:300], symbol, when, now_ist(), None, text))
         return out
 
     def fetch(self, since: datetime) -> list[RawItem]:
@@ -97,23 +95,33 @@ class _Feed:
     def _symbol_hint(self, e) -> str | None:
         return None
 
+    def _link(self, e, when: datetime) -> str:
+        """Some notices have no attachment. They get the exchange's own page plus a unique mark."""
+        link = e.get("link") or ""
+        if link.startswith(("http://", "https://")):
+            return link
+        mark = hashlib.sha256(f"{e.title}{e.get('description', '')}".encode()).hexdigest()[:10]
+        return f"{self.page}#{when:%Y%m%dT%H%M%S}-{mark}"
+
 
 class NSEAnnouncements(_Feed):
     name, url = "nse", NSE_URL
+    page = "https://www.nseindia.com/companies-listing/corporate-filings-announcements"
 
     def _symbol_hint(self, e) -> str | None:
-        m = re.search(r"/corporate/([A-Z0-9&-]+)_", e.link.replace("%26", "&"))
+        m = re.search(r"/corporate/([A-Z0-9&-]+)_", (e.get("link") or "").replace("%26", "&"))
         return m.group(1) if m else None
 
 
 class BSEAnnouncements(_Feed):
     name, url = "bse", BSE_URL
+    page = "https://www.bseindia.com/corporates/ann.html"
 
 
 class RssNews(_Feed):
     """Headlines and links only; the article text is never stored."""
 
-    name = "news"
+    name, page = "news", "https://news.invalid/"
 
     def __init__(self, get=http_get, feeds: dict | None = None, aliases: dict | None = None):
         super().__init__(get)

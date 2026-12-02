@@ -31,6 +31,8 @@ def _rules() -> list[tuple[str, re.Pattern, re.Pattern | None]]:
 
 
 def triage(item: RawItem) -> TriageResult:
+    if "/xbrl/" in item.url.lower():  # machine-readable twin of a filing that also comes as a PDF
+        return TriageResult(False, "xbrl_copy")
     for name, match, unless in _rules():
         if match.search(item.title) and not (unless and unless.search(item.title)):
             return TriageResult(False, name)

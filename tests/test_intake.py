@@ -64,6 +64,15 @@ def test_split_company_names_are_not_mixed_up(con, tmp_path):
     assert i.symbol == "TMPV"
 
 
+def test_items_without_an_attachment_stay_apart(con, tmp_path):
+    item = """<item><title>Tata Consultancy Services Limited</title><link/><description>Note %d |SUBJECT: Updates</description>
+<pubDate>02-Dec-2026 1%d:00:00</pubDate></item>"""
+    body = f"<rss version='2.0'><channel><title>NSE</title>{item % (1, 1)}{item % (2, 2)}</channel></rss>".encode()
+    items = intake(con, [_src(NSEAnnouncements, body)], SINCE, tmp_path)
+    assert len({i.url for i in items}) == 2 and all(i.url.startswith("https://www.nseindia.com/") for i in items)
+    assert intake(con, [_src(NSEAnnouncements, body)], SINCE, tmp_path) == []
+
+
 def test_refetch_is_idempotent(con, tmp_path):
     src = [_src(NSEAnnouncements, NSE)]
     assert len(intake(con, src, SINCE, tmp_path)) == 3

@@ -54,6 +54,11 @@ def test_material_items_are_kept(title):
     assert triage(_item(title)).keep
 
 
+def test_xbrl_file_is_dropped_whatever_its_title():
+    r = triage(_item("L&T | Bagging/Receiving of orders/contracts (Sub-para 4-Para B): order", "https://nsearchives.nseindia.com/corporate/xbrl/REG30_1.xml"))
+    assert (r.keep, r.reason) == (False, "xbrl_copy")
+
+
 def test_run_logs_both_outcomes(tmp_path):
     con = connect(tmp_path / "t.duckdb")
     for url, title in (("a", "TCS Limited | Trading Window: closure"), ("b", "TCS Limited | Financial Results: Q2")):

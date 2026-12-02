@@ -52,3 +52,13 @@ def make_raw(root: Path, day: str = "2026-11-30", months: int = 72, seed: int = 
 @pytest.fixture
 def raw_dir(tmp_path):
     return make_raw(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def _no_private_settings(monkeypatch, tmp_path):
+    """Tests never read the real .env: it can force a provider, or send alerts to a real phone."""
+    import efc.config
+
+    monkeypatch.setattr(efc.config, "ENV_FILE", tmp_path / "no.env")
+    for name in ("EFC_LLM_PROVIDER", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
