@@ -30,10 +30,10 @@ class CostRates(BaseModel):
     brokerage_pct: float = 0.0
     stt_pct: float = 0.001
     stamp_buy_pct: float = 0.00015
-    exchange_pct: float = 0.0000297
+    exchange_pct: float = 0.0000307
     sebi_pct: float = 0.000001
     gst_pct: float = 0.18
-    dp_sell_inr: float = 15.93
+    dp_sell_inr: float = 15.34
     slippage_bps: float = 5
 
 

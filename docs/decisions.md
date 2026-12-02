@@ -34,6 +34,7 @@ Rule: never change a value here without adding a new dated row and, for live boo
 | 2026-12-02 | live_marks | NAV every complete session at the close; dividends credited gross to cash on the ex-date; splits and bonuses change share counts on the ex-date | Needed for a fair comparison with a total-return index. Dividend tax is ignored. |
 | 2026-12-02 | live_cadence | One B decision per ISO week, never while an earlier one is unfilled | A manual run and the scheduled run can't both decide. |
 | 2026-12-02 | benchmark_tail | A TRI file is extended past its last date with the price index's daily returns until a newer TRI file is supplied; source shown as `niftyindices_tri+proxy_tail` | Otherwise an old TRI file would leave the live benchmark out of date. |
+| 2026-12-02 | cost_rates (v2) | NSE transaction charge 0.00307%, DP ₹15.34 per scrip per sell; everything else as in `cost_rates` | Read on Zerodha's charges page on 2 Dec 2026. Replaces 0.00297% and ₹15.93: that row was based on search summaries, not on the pages themselves. NSE's own levy page timed out, so the exchange rate is confirmed by a broker's schedule only. |
 
 ## Execution Guide p. 16 parameters (fixed 2026-12-02, before B's first live run)
 
