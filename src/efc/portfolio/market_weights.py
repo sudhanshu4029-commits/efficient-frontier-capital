@@ -22,7 +22,8 @@ def market_weights(con, as_of: date) -> pd.Series:
     """, [as_of]).df()
     df = df[df["symbol"].isin(members) & (df["cap"] > 0)]
     w = df.set_index("symbol")["cap"]
-    w = (w / w.sum()).sort_index().rename("w_mkt")
+    w = w.sort_index()  # before the sum: the order of addition changes its last digit
+    w = (w / w.sum()).rename("w_mkt")
     con.execute("delete from decisions where key = 'market_weights_method'")
     con.execute("insert into decisions values (?, 'market_weights_method', ?, ?, ?)",
                 [date.today(), METHOD, "shares bias noted in README Limitations", datetime.now()])

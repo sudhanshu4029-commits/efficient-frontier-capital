@@ -39,3 +39,4 @@ CREATE TABLE IF NOT EXISTS events_raw (url VARCHAR PRIMARY KEY, source VARCHAR, 
 CREATE TABLE IF NOT EXISTS events (id VARCHAR PRIMARY KEY, symbol VARCHAR, type VARCHAR, materiality VARCHAR, summary VARCHAR, quote VARCHAR, as_of TIMESTAMP, sources VARCHAR[], created_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS challenges (view_id VARCHAR, counter_case VARCHAR, strength VARCHAR, sources JSON, created_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS filing_prints (fp VARCHAR PRIMARY KEY, url VARCHAR);
+CREATE TABLE IF NOT EXISTS cycle_steps (cycle_date DATE, step VARCHAR, book VARCHAR, status VARCHAR, payload JSON, done_at TIMESTAMP, PRIMARY KEY (cycle_date, step, book));

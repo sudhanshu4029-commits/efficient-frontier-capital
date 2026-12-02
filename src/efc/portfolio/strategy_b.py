@@ -28,10 +28,14 @@ class BInputs:
 
 
 def adv_inr(con, as_of: date, days: int = 20) -> pd.Series:
-    df = con.execute("""select symbol, avg(close * volume) adv from (
-        select symbol, close, volume, row_number() over (partition by symbol order by date desc) rn
-        from prices_daily where date <= ?) where rn <= ? group by symbol""", [as_of, days]).df()
-    return df.set_index("symbol")["adv"]
+    # Averaged here, not in SQL: a parallel sum adds in a different order each run, which is enough
+    # to move the optimiser's last digits and make a decision impossible to reproduce exactly.
+    df = con.execute("""select symbol, close * volume v from (
+        select symbol, date, close, volume,
+               row_number() over (partition by symbol order by date desc) rn
+        from prices_daily where date <= ?) where rn <= ? order by symbol, date""",
+        [as_of, days]).df()
+    return df.groupby("symbol")["v"].mean().rename("adv")
 
 
 def b_inputs(con, as_of: date, settings) -> BInputs | None:

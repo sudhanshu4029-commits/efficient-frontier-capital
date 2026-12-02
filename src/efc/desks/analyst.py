@@ -72,7 +72,7 @@ def _brief(con, events: list[Event], as_of: datetime) -> str:
     return json.dumps(out, ensure_ascii=False, indent=1)
 
 
-def _used_urls(con, as_of: datetime) -> set[str]:
+def used_urls(con, as_of: datetime) -> set[str]:
     """Sources some AI view already relies on: one event supports one view, once."""
     rows = con.execute("select sources from views where source_type = 'ai' and as_of <= ?", [as_of])
     return {s["url"] for (raw,) in rows.fetchall() for s in json.loads(raw)}
@@ -144,7 +144,7 @@ def analyst_views(
         return []
     used = gateway.last_used()
     by_id, out = {e.id: e for e in events}, []
-    spent = _used_urls(con, as_of)
+    spent = used_urls(con, as_of)
     for d in drafts.views:
         if mapping:
             d = d.model_copy(

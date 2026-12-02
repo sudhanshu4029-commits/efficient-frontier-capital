@@ -1,6 +1,6 @@
-"""Live jobs for strategy B.
+"""Live jobs. The order of work is in efc.cio.cycle; the pieces that touch the record are here.
 
-weekly_b: decide from data as of the last close (stale data → stop), record pending orders,
+A decision: decide from data as of the last close (stale data → stop), record pending orders,
 write the snapshot and its hash. settle_pending: once the next open is in the database, fill
 pending orders through the paper broker. Both are idempotent."""
 
@@ -21,11 +21,12 @@ from efc.db import transaction
 from efc.execution.broker import book_state, fill_date, rebalance
 from efc.execution.marking import mark_book, session_complete, unexplained_jumps
 from efc.live import alerts
-from efc.live.calendar import expected_close, last_trading_day, now_ist
+from efc.live.calendar import last_trading_day, now_ist
 from efc.live.hashlog import commit_hash, export_hashes, sha256_file
 from efc.live.snapshot import snapshot
 from efc.portfolio.optimiser import OptResult
 from efc.portfolio.strategy_b import b_target
+from efc.views.to_bl import book_target
 
 BOOK = "B"
 STUCK_DAYS = 5
@@ -53,7 +54,8 @@ def data_problems(con, as_of: date, holidays=None) -> list[str]:
     n = covered("select symbol from shares_outstanding")
     if n < need:
         out.append(f"shares outstanding: {n}/{len(members)} members")
-    held = book_state(con, BOOK, get_settings())[0].index
+    held = {r[0] for r in con.execute("select distinct symbol from positions p where qty > 0 and "
+            "date = (select max(date) from cash c where c.book = p.book)").fetchall()}
     out += unexplained_jumps(con, as_of, {*members, *held})
     # Estimation uses complete months only: the last month-end on or before as_of.
     month_end = (pd.Timestamp(as_of) + pd.offsets.MonthEnd(0)).date()
@@ -68,8 +70,8 @@ def data_problems(con, as_of: date, holidays=None) -> list[str]:
     return out
 
 
-def _current_weights(con, settings, as_of: date) -> pd.Series | None:
-    qty, cash = book_state(con, BOOK, settings)
+def _current_weights(con, settings, as_of: date, book: str = BOOK) -> pd.Series | None:
+    qty, cash = book_state(con, book, settings)
     if qty.empty:
         return None
     px = con.execute("select symbol, last(close order by date) from prices_daily where date <= ? "
@@ -78,93 +80,83 @@ def _current_weights(con, settings, as_of: date) -> pd.Series | None:
     return val / (val.sum() + cash)
 
 
-def turnover_left(con, on: date, settings) -> float:
+def turnover_left(con, on: date, settings, book: str = BOOK) -> float:
     """What is left of the one-way turnover cap this calendar month. Initial build exempt."""
     used = con.execute("""
         select coalesce(sum(t.value_inr / n.nav_inr), 0) from trades t
         join nav n on n.book = t.book and n.date = t.fill_date
         where t.book = ? and t.side = 'buy' and year(t.fill_date) = ? and month(t.fill_date) = ?
           and t.fill_date > (select min(fill_date) from trades where book = ?)
-    """, [BOOK, on.year, on.month, BOOK]).fetchall()[0][0]
+    """, [book, on.year, on.month, book]).fetchall()[0][0]
     return max(0.0, settings.limits.max_turnover - float(used))
 
 
-def _existing(con, run_ts: datetime, as_of: date) -> JobResult | None:
+def _existing(con, run_ts: datetime, as_of: date, book: str = BOOK) -> JobResult | None:
     """A decision already made this ISO week or from this close, or one still waiting to fill."""
     rows = con.execute("select decision_ts, as_of, status from pending_orders where book = ? "
-                       "order by decision_ts desc", [BOOK]).fetchall()
+                       "order by decision_ts desc", [book]).fetchall()
     for ts, day, status in rows:
         if (ts.isocalendar()[:2] == run_ts.isocalendar()[:2] or day == as_of
                 or status == "pending"):
             p = con.execute("select path from live_snapshots where book = ? and snap_date = ?",
-                            [BOOK, ts.date()]).fetchall()
+                            [book, ts.date()]).fetchall()
             return JobResult("held" if status == "held" else "traded", Path(p[0][0]) if p else None)
     return None
 
 
-def _set_aside_orphan(con, snap_dir: Path, run_ts: datetime) -> None:
+def _set_aside_orphan(con, snap_dir: Path, run_ts: datetime, book: str) -> None:
     """A file left by a crash before its decision was recorded was never part of the record."""
-    f = snap_dir / f"{BOOK}_{run_ts:%Y-%m-%d}.json"
+    f = snap_dir / f"{book}_{run_ts:%Y-%m-%d}.json"
     known = con.execute("select 1 from live_snapshots where book = ? and snap_date = ?",
-                        [BOOK, run_ts.date()]).fetchall()
+                        [book, run_ts.date()]).fetchall()
     if f.exists() and not known:
         f.rename(f.with_suffix(f".orphan-{uuid.uuid4().hex[:8]}"))
 
 
-def _decide(con, as_of: date, run_ts: datetime, s):
-    w_prev = _current_weights(con, s, as_of)
-    left = turnover_left(con, run_ts.date(), s)
+def _decide(con, as_of: date, run_ts: datetime, s, book: str = BOOK):
+    """(result, inputs, views used). Book B uses no views."""
+    w_prev = _current_weights(con, s, as_of, book)
+    left = turnover_left(con, run_ts.date(), s, book)
     if w_prev is not None and left < MIN_TURNOVER_BUDGET:
-        return OptResult(w_prev, "held", ["turnover_budget_used"]), None
+        return OptResult(w_prev, "held", ["turnover_budget_used"]), None, []
     lim = s.limits.model_copy(update={"max_turnover": left})
-    res, x = b_target(con, as_of, w_prev, s.model_copy(update={"limits": lim}))
+    used = s.model_copy(update={"limits": lim})
+    if book == BOOK:
+        (res, x), views = b_target(con, as_of, w_prev, used), []
+    else:
+        res, x, views = book_target(con, book, as_of, run_ts, w_prev, used)
     if w_prev is not None and res.relaxations and left < s.limits.max_turnover:
         # What is left of the month's turnover is why it is infeasible: wait, don't drop limits.
-        return OptResult(w_prev, "held", ["turnover_budget_used"]), None
-    return res, x
+        return OptResult(w_prev, "held", ["turnover_budget_used"]), None, []
+    return res, x, views
 
 
-def weekly_b(con, run_ts: datetime, holidays=None, snap_dir: Path | None = None,
-             track_repo: Path | None = None, settings=None) -> JobResult:
-    s = settings or get_settings()
-    snap_dir = Path(snap_dir or s.path(s.live_dir) / "snapshots")
-    as_of = expected_close(run_ts, holidays)
-    done = _existing(con, run_ts, as_of)
-    if done:
-        export_hashes(con, snap_dir)
-        return done
-    problems = data_problems(con, as_of, holidays)
-    if problems:
-        audit.log(con, "weekly_b", run_ts.date(), {"expected_close": str(as_of)},
-                  {"problems": problems}, "stale_data")
-        alerts.send(f"STALE_DATA weekly_b {run_ts:%Y-%m-%d}: {'; '.join(problems)}. "
-                    "No trade; it retries after the next refresh.")
-        return JobResult("stale_data", None)
+def record_decision(con, book: str, run_ts: datetime, as_of: date, d: dict, snap_dir: Path,
+                    track_repo: Path | None = None, also=None) -> JobResult:
+    """Record a decision, its snapshot and its hash together. `d`: target, betas, sectors, adv,
+    optimiser (status), relaxations, held. `also` runs inside the same transaction."""
+    status = "held" if d["held"] else "traded"
+    target, step = d["target"], f"weekly_{book.lower()}"
+    _set_aside_orphan(con, snap_dir, run_ts, book)
     with transaction(con):
-        mark_book(con, BOOK, as_of)
-    res, x = _decide(con, as_of, run_ts, s)
-    status = "held" if res.status == "held" else "traded"
-    target = res.weights[res.weights > 0]
-    _set_aside_orphan(con, snap_dir, run_ts)
-    with transaction(con):  # the decision, its snapshot row and its hash are recorded together
         con.execute("insert into pending_orders values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)", [
-            BOOK, run_ts, as_of, json.dumps(target.to_dict()),
-            json.dumps(x.betas.to_dict() if x else {}),
-            json.dumps(x.sectors.to_dict() if x else {}), json.dumps(x.adv.to_dict() if x else {}),
-            json.dumps(res.relaxations), "pending" if status == "traded" else "held",
-            datetime.now()])
-        path = snapshot(con, BOOK, run_ts, out_dir=snap_dir, weights=target.to_dict(),
-                        extra={"decision_as_of": str(as_of), "optimiser_status": res.status,
-                               "relaxations": res.relaxations})
+            book, run_ts, as_of, json.dumps(target), json.dumps(d["betas"]),
+            json.dumps(d["sectors"]), json.dumps(d["adv"]), json.dumps(d["relaxations"]),
+            "held" if d["held"] else "pending", datetime.now()])
+        path = snapshot(con, book, run_ts, out_dir=snap_dir, weights=target,
+                        extra={"decision_as_of": str(as_of), "optimiser_status": d["optimiser"],
+                               "relaxations": d["relaxations"]})
         h = sha256_file(path)
         con.execute("insert into live_snapshots values (?, ?, ?, ?, false, ?)",
-                    [BOOK, run_ts.date(), str(path), h, datetime.now()])
-        audit.log(con, "weekly_b", run_ts.date(), {"as_of": str(as_of)},
-                  {"status": status, "optimiser": res.status, "relaxations": res.relaxations,
-                   "names": int(len(target)), "sha256": h}, status)
+                    [book, run_ts.date(), str(path), h, datetime.now()])
+        audit.log(con, step, run_ts.date(), {"as_of": str(as_of)},
+                  {"status": status, "optimiser": d["optimiser"], "relaxations": d["relaxations"],
+                   "names": len(target), "sha256": h}, status)
+        if also:
+            also()
     export_hashes(con, snap_dir)
-    if res.relaxations:
-        alerts.send(f"weekly_b {run_ts:%Y-%m-%d}: optimiser {res.status}, {res.relaxations}")
+    if d["relaxations"]:
+        alerts.send(f"{step} {run_ts:%Y-%m-%d}: optimiser {d['optimiser']}, {d['relaxations']}")
     if track_repo:
         try:
             commit_hash(path, track_repo)
@@ -174,9 +166,20 @@ def weekly_b(con, run_ts: datetime, holidays=None, snap_dir: Path | None = None,
     return JobResult(status, path)
 
 
-def _sessions(con, through: date) -> list[date]:
+def weekly_b(con, run_ts: datetime, holidays=None, snap_dir: Path | None = None,
+             track_repo: Path | None = None, settings=None) -> JobResult:
+    """Strategy B's weekly decision: the CIO cycle for book B alone."""
+    from efc.cio.cycle import run_cycle
+
+    r = run_cycle(con, run_ts.date(), ("B",), clock=lambda: run_ts, holidays=holidays,
+                  snap_dir=snap_dir, track_repo=track_repo, settings=settings)
+    status = r.per_book_status[BOOK]
+    return JobResult("held" if status == "vetoed" else status, r.snapshots.get(BOOK))
+
+
+def _sessions(con, through: date, book: str) -> list[date]:
     """Dates after the book's last mark up to `through`."""
-    last = con.execute("select max(date) from cash where book = ?", [BOOK]).fetchall()[0][0]
+    last = con.execute("select max(date) from cash where book = ?", [book]).fetchall()[0][0]
     if last is None:
         return [through]
     return [r[0] for r in con.execute("select distinct date from prices_daily where date > ? and "
@@ -184,41 +187,48 @@ def _sessions(con, through: date) -> list[date]:
 
 
 def settle_pending(con, settings=None) -> int:
-    """Fill pending decisions whose next open is now known. Returns trades executed."""
+    """Fill every book's pending decisions whose next open is now known, then mark the books.
+    Returns trades executed. One book waiting does not hold up another."""
     s = settings or get_settings()
+    books = [r[0] for r in con.execute("select distinct book from pending_orders union select "
+                                       "distinct book from cash order by 1").fetchall()]
+    return sum(_settle_book(con, b, s) for b in books)
+
+
+def _settle_book(con, book: str, s) -> int:
     rows = con.execute("select decision_ts, target, betas, sectors, adv, waived from "
                        "pending_orders where book = ? and status = 'pending' order by 1",
-                       [BOOK]).fetchall()
+                       [book]).fetchall()
     n = 0
     for ts, target, betas, sectors, adv, waived in rows:
         fd = fill_date(con, ts)
         if fd is None or not session_complete(con, fd):
             if (now_ist() - ts).days > STUCK_DAYS:
-                alerts.send(f"settle: decision of {ts} still has no complete fill session")
+                alerts.send(f"settle {book}: decision of {ts} still has no complete fill session")
             return n  # a later decision cannot fill before this one
-        names = {*json.loads(target), *book_state(con, BOOK, s)[0].index}
-        jumps = [j for d in _sessions(con, fd) for j in unexplained_jumps(con, d, names)]
+        names = {*json.loads(target), *book_state(con, book, s)[0].index}
+        jumps = [j for d in _sessions(con, fd, book) for j in unexplained_jumps(con, d, names)]
         if jumps:
-            alerts.send(f"settle {ts}: waiting, {'; '.join(jumps)}")
+            alerts.send(f"settle {book} {ts}: waiting, {'; '.join(jumps)}")
             return n
         with transaction(con):  # fills, positions, cash, NAV and the status move together
-            trades = rebalance(con, BOOK, pd.Series(json.loads(target), dtype=float), ts,
+            trades = rebalance(con, book, pd.Series(json.loads(target), dtype=float), ts,
                                betas=pd.Series(json.loads(betas)),
                                sectors=pd.Series(json.loads(sectors)),
                                adv=pd.Series(json.loads(adv)), settings=s,
                                waived=json.loads(waived))
             con.execute("update pending_orders set status = ?, settled_at = ? where book = ? and "
                         "decision_ts = ?", ["settled" if trades else "vetoed", datetime.now(),
-                                             BOOK, ts])
+                                             book, ts])
         if not trades:
-            alerts.send(f"settle {ts}: no trades (vetoed or missing prices), see audit_log")
+            alerts.send(f"settle {book} {ts}: no trades (vetoed or missing prices), see audit_log")
         n += len(trades)
     latest = con.execute("select max(date) from prices_daily").fetchall()[0][0]
     if latest:
         with transaction(con):
-            mark_book(con, BOOK, latest)
-        held = book_state(con, BOOK, s)[0].index
-        jumps = [j for d in _sessions(con, latest) for j in unexplained_jumps(con, d, held)]
+            mark_book(con, book, latest)
+        held = book_state(con, book, s)[0].index
+        jumps = [j for d in _sessions(con, latest, book) for j in unexplained_jumps(con, d, held)]
         if jumps:
-            alerts.send(f"marking of book {BOOK} is waiting: {'; '.join(jumps)}")
+            alerts.send(f"marking of book {book} is waiting: {'; '.join(jumps)}")
     return n

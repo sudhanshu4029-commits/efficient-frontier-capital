@@ -227,7 +227,7 @@ def test_small_budget_holds_instead_of_dropping_limits(con, alerts_seen, monkeyp
     monkeypatch.setattr(jobs, "b_target", lambda *a: (OptResult(w, "relaxed", ["tracking_error"]), None))
     s = get_settings()
     monkeypatch.setattr(jobs, "turnover_left", lambda *a: 0.04)
-    res, _ = jobs._decide(con, date(2020, 12, 31), datetime(2020, 12, 31, 19), s)
+    res, _, _ = jobs._decide(con, date(2020, 12, 31), datetime(2020, 12, 31, 19), s)
     assert (res.status, res.relaxations) == ("held", ["turnover_budget_used"])
     monkeypatch.setattr(jobs, "turnover_left", lambda *a: s.limits.max_turnover)
     assert jobs._decide(con, date(2020, 12, 31), datetime(2020, 12, 31, 19), s)[0].status == "relaxed"
