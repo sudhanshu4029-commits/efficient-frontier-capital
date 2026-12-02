@@ -19,7 +19,10 @@ def parse_tri_csv(path: Path) -> pd.DataFrame:
     col = next((c for c in raw.columns if "total" in c.lower() or c.upper() == "TRI"), None)
     col = col or next(c for c in raw.columns if c.lower() in ("close", "adj_close", "level"))
     dcol = next(c for c in raw.columns if c.lower() == "date")
-    out = pd.DataFrame({"date": pd.to_datetime(raw[dcol], format="mixed", dayfirst=True),
+    text = raw[dcol].astype(str).str.strip()
+    iso = text.str.match(r"\d{4}-").all()  # dayfirst would read 2026-11-12 as 11 December
+    dates = pd.to_datetime(text) if iso else pd.to_datetime(text, format="mixed", dayfirst=True)
+    out = pd.DataFrame({"date": dates,
                         "level": pd.to_numeric(raw[col], errors="coerce")})
     return out.dropna().sort_values("date").drop_duplicates("date", keep="last")
 

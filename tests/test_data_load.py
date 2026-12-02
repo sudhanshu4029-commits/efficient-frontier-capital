@@ -137,3 +137,14 @@ def test_benchmark_download_retries_a_flaky_empty_reply(monkeypatch, tmp_path):
     monkeypatch.setattr(prices, "RETRY_WAIT", 0)
     p = benchmark.download_proxy(tmp_path, "2026-12-02", date(2026, 12, 1))
     assert len(calls) == 2 and len(pd.read_csv(p)) == 2
+
+
+def test_iso_dates_in_a_benchmark_file_are_not_day_first(tmp_path):
+    from efc.data.benchmark import parse_tri_csv
+
+    (tmp_path / "a.csv").write_text("Date,Close\n2026-11-12,1\n2026-11-30,2\n2026-12-01,3\n")
+    assert [str(d.date()) for d in parse_tri_csv(tmp_path / "a.csv")["date"]] == ["2026-11-12", "2026-11-30", "2026-12-01"]
+    (tmp_path / "b.csv").write_text("Date,Total Returns Index\n12 Nov 2026,1\n30 Nov 2026,2\n")
+    assert str(parse_tri_csv(tmp_path / "b.csv")["date"].iloc[0].date()) == "2026-11-12"
+    (tmp_path / "c.csv").write_text("Date,Total Returns Index\n12-11-2026,1\n30-11-2026,2\n")
+    assert str(parse_tri_csv(tmp_path / "c.csv")["date"].iloc[0].date()) == "2026-11-12"

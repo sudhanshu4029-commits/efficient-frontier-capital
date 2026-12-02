@@ -3,6 +3,7 @@ command line take efc.db.write_lock, so only one process writes data/efc.duckdb 
 
 - 18:30, 20:30, 22:30 and 07:45: refresh if the last finished session is not complete in the
   database, then settle pending orders. Several tries, because Yahoo can publish the close late.
+- No decision before settings.live_start. The first one runs that evening, after the refresh.
 - 09:00 Mon–Fri: strategy B decision. weekly_b itself allows one per ISO week, so a Monday holiday,
   a PC that was off or stale data still gets exactly one decision later that week.
 - On start: both, as catch-up."""
@@ -32,22 +33,31 @@ def refresh_and_settle() -> None:
             if data_problems(con, through):
                 refresh(con, s.path(s.raw_dir), download=True, through=through)
             settle_pending(con, s)
+            decide(con, now_ist(), morning=False)
         finally:
             con.close()
 
 
+def decide(con, now, morning: bool) -> None:
+    """Mornings: the weekly decision. Evenings: only the very first one, so book B starts from the
+    go-live day's own close. Nothing happens before settings.live_start."""
+    from efc.live import jobs
+
+    if now < get_settings().live_start or (morning and not is_trading_day(now.date())):
+        return
+    first = not con.execute("select 1 from pending_orders where book = 'B' limit 1").fetchall()
+    if morning or first:
+        repo = os.environ.get("EFC_TRACK_REPO")
+        jobs.weekly_b(con, now, track_repo=Path(repo) if repo else None)
+
+
 def weekly_if_due() -> None:
     from efc.db import connect, write_lock
-    from efc.live.jobs import weekly_b
 
-    now = now_ist()
-    if not is_trading_day(now.date()):
-        return
-    repo = os.environ.get("EFC_TRACK_REPO")
     with write_lock():
         con = connect()
         try:
-            weekly_b(con, now, track_repo=Path(repo) if repo else None)
+            decide(con, now_ist(), morning=True)
         finally:
             con.close()
 

@@ -116,10 +116,15 @@ def live_run_b(ts: str = typer.Option("", help="Decision time, ISO (default: now
     from datetime import datetime
     from pathlib import Path
 
+    from efc.config import get_settings
     from efc.live.calendar import now_ist
     from efc.live.jobs import weekly_b
 
     run_ts = datetime.fromisoformat(ts) if ts else now_ist()
+    start = get_settings().live_start
+    if run_ts < start:
+        typer.echo(f"book B goes live on {start:%d %b %Y %H:%M} IST; nothing recorded")
+        raise typer.Exit(1)
     r = weekly_b(_open_db(), run_ts, track_repo=Path(repo) if repo else None)
     typer.echo(f"{r.status} {r.snapshot_path or ''}")
 

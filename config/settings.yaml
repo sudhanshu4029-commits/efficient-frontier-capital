@@ -20,6 +20,7 @@ limits:
   min_names: 20
   max_names: 30
   min_weight: 0.02
+live_start: 2026-12-31T15:30:00   # IST; no live decision before this
 schedule:
   timezone: Asia/Kolkata
   refresh_time: "18:30"

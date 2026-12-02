@@ -1,5 +1,6 @@
 """Settings: config/settings.yaml, overridden by EFC_* environment variables."""
 
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 
@@ -72,6 +73,7 @@ class Settings(BaseSettings):
     schedule: Schedule = Schedule()
     costs: CostRates = CostRates()
     cash_buffer: float = 0.005
+    live_start: datetime = datetime(2026, 12, 31, 15, 30)  # IST
 
     @classmethod
     def settings_customise_sources(cls, settings_cls, init_settings, env_settings,

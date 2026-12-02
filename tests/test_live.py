@@ -198,3 +198,22 @@ def test_turnover_cap_is_a_monthly_budget(con):
     con.execute(ins, ["b", date(2020, 12, 8), 200.0])
     assert jobs.turnover_left(con, date(2020, 12, 15), s) == pytest.approx(0.10)
     assert jobs.turnover_left(con, date(2021, 1, 4), s) == pytest.approx(0.30)
+
+
+def test_scheduler_decides_nothing_before_go_live_and_at_once_after(con, tmp_path, alerts_seen, monkeypatch):
+    from efc.live import scheduler
+
+    made = []
+    monkeypatch.setattr(jobs, "weekly_b", lambda c, now, **k: made.append(now))
+    start = get_settings().live_start
+    assert start == datetime(2026, 12, 31, 15, 30)
+    scheduler.decide(con, datetime(2026, 12, 28, 9, 0), morning=True)
+    scheduler.decide(con, datetime(2026, 12, 31, 9, 0), morning=True)
+    assert made == []
+    scheduler.decide(con, datetime(2026, 12, 31, 18, 45), morning=False)  # the first decision: that evening
+    assert len(made) == 1
+    con.execute("insert into pending_orders (book, decision_ts, as_of, status) values ('B', '2026-12-31 18:45', '2026-12-31', 'pending')")
+    scheduler.decide(con, datetime(2027, 1, 5, 18, 45), morning=False)  # later decisions: mornings only
+    assert len(made) == 1
+    scheduler.decide(con, datetime(2027, 1, 4, 9, 0), morning=True)
+    assert len(made) == 2
