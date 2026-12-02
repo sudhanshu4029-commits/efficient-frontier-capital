@@ -23,8 +23,11 @@ def market_weights(con, as_of: date) -> pd.Series:
     df = df[df["symbol"].isin(members) & (df["cap"] > 0)]
     w = df.set_index("symbol")["cap"]
     w = w.sort_index()  # before the sum: the order of addition changes its last digit
-    w = (w / w.sum()).rename("w_mkt")
+    return (w / w.sum()).rename("w_mkt")
+
+
+def note_method(con) -> None:
+    """Record how market weights are made. Called by the data refresh, not by each calculation."""
     con.execute("delete from decisions where key = 'market_weights_method'")
     con.execute("insert into decisions values (?, 'market_weights_method', ?, ?, ?)",
                 [date.today(), METHOD, "shares bias noted in README Limitations", datetime.now()])
-    return w

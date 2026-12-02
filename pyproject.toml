@@ -30,6 +30,7 @@ dependencies = [
     "weasyprint>=70.0 ; sys_platform == 'linux'",
     "feedparser>=6.0.14",
     "pypdf>=7.2.0",
+    "streamlit>=1.68.0",
 ]
 
 [project.scripts]

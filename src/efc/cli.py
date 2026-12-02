@@ -283,6 +283,26 @@ def backtest_ablation() -> None:
         typer.echo(p)
 
 
+@app.command("app")
+def run_app(port: int = 8501, browser: bool = True) -> None:
+    """Open the fund's app in the browser (this PC only)."""
+    import subprocess
+    import sys
+    import threading
+    import webbrowser
+
+    from efc.config import ROOT
+    from efc.interfaces import store
+
+    home = str(store.HOME)
+    opts = ["--server.address", "localhost", "--server.port", str(port)]
+    opts += ["--server.headless", "true"]  # skips Streamlit's own prompts
+    typer.echo(f"The app is at http://localhost:{port}. Press Ctrl+C to stop it.")
+    if browser:
+        threading.Timer(4, webbrowser.open, [f"http://localhost:{port}"]).start()
+    subprocess.run([sys.executable, "-m", "streamlit", "run", home, *opts], cwd=ROOT, check=False)
+
+
 eval_app = typer.Typer(no_args_is_help=True)
 app.add_typer(eval_app, name="eval")
 

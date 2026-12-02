@@ -9,7 +9,7 @@ from efc.data.load import refresh
 from efc.db import connect
 from efc.portfolio.black_litterman import ViewSpec, bl_posterior, idzorek_omega, views_to_pq
 from efc.portfolio.equilibrium import implied_lambda, implied_returns
-from efc.portfolio.market_weights import market_weights
+from efc.portfolio.market_weights import market_weights, note_method
 
 rng = np.random.default_rng(11)
 ASSETS = ["TCS", "INFY", "WIPRO", "ITC", "HINDUNILVR"]
@@ -75,4 +75,6 @@ def test_market_weights(tmp_path, raw_dir):
     w = market_weights(con, date(2025, 6, 30))
     assert w.sum() == pytest.approx(1.0) and (w > 0).all()
     assert set(w.index) == {"TCS", "INFY", "WIPRO", "HINDUNILVR", "ITC"}
+    note_method(con)
+    note_method(con)
     assert con.execute("select count(*) from decisions where key = 'market_weights_method'").fetchall()[0][0] == 1

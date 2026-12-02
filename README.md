@@ -26,6 +26,7 @@ Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.1
 
 ## Running the live clock
 - `GIT_SHA=$(git rev-parse HEAD) docker compose build app`, then `docker compose --profile live up -d`. `scheduler` refreshes data each evening, decides books B, C and H once a week and fills at the next open. `desks` reads filings through the day and decides books E and HE; it signs in to the Claude plan with a token made by `claude setup-token` (see `.env.example`); there is no API key.
+- `uv run efc app` opens the app on this PC: NAV, research and the form for my views, the debate, risk, committee archive, scorecard and a theory lab. It reads a copy of the database, so it can't hold up the fund.
 - `uv run efc backtest ablation` re-runs the comparison in `backtests/` on a copy of the database (about two minutes).
 - `uv run efc live rehearse` runs one full cycle for every book on a copy of the database.
 - The containers and the `efc` commands share a lock file (`data/efc.duckdb.lock`), so they never write the database at the same time.

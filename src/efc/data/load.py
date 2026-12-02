@@ -191,6 +191,9 @@ def refresh(con, raw_dir: Path, download: bool = True, through: date | None = No
         con.execute("delete from shares_outstanding")
         insert_df(con, "insert into shares_outstanding select symbol, shares, dl, dl from _df",
                   sh.assign(dl=_stamp(shares.parent)))
+    from efc.portfolio.market_weights import note_method
+
+    note_method(con)
     con.execute("delete from past_universe")
     if past:
         info = pd.read_csv(past / "names.csv").assign(dl=_stamp(past))

@@ -62,9 +62,10 @@ def active_views(con, as_of: datetime, source_types: set[str]) -> list[View]:
     return [row_to_view(r) for r in rows]
 
 
-def add_human_view(con, path: Path, analyst: str = "Sudhanshu", now: datetime | None = None) -> str:
-    """Enter a view from YAML. The timestamp is the moment of entry and can't be supplied."""
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+def enter_human_view(
+    con, raw: dict, analyst: str = "Sudhanshu", now: datetime | None = None
+) -> str:
+    """Save a person's view. The timestamp is the moment of entry and can't be supplied."""
     given = [k for k in LOCKED if k in raw]
     if given:
         raise ValueError(f"these fields are set by the system, remove them: {', '.join(given)}")
@@ -74,3 +75,9 @@ def add_human_view(con, path: Path, analyst: str = "Sudhanshu", now: datetime | 
     if unknown:
         raise ValueError(f"not in the Nifty 100 universe: {', '.join(unknown)}")
     return save_view(con, v)
+
+
+def add_human_view(con, path: Path, analyst: str = "Sudhanshu", now: datetime | None = None) -> str:
+    """Enter a view from a YAML file."""
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    return enter_human_view(con, raw, analyst, now)
