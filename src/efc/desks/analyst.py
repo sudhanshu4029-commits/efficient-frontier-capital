@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from efc import audit
 from efc.config import CONFIG_DIR
-from efc.desks.events import Event, load_events
+from efc.desks.events import BAD_ANSWER, Event, load_events
 from efc.desks.masking import build_mapping, mask, unmask, unmask_symbol
 from efc.llm import LLMUnavailable, gateway, generate
 from efc.research.thesis import quarterly_measures
@@ -140,7 +140,8 @@ def analyst_views(
     try:
         drafts = generate("analyst", PROMPT.read_text(encoding="utf-8"), ask, Drafts)
     except LLMUnavailable as e:
-        audit.log(con, "analyst", as_of.date(), info, {"reason": e.reason}, "llm_unavailable")
+        status = "bad_answer" if e.reason.endswith(BAD_ANSWER) else "llm_unavailable"
+        audit.log(con, "analyst", as_of.date(), info, {"reason": e.reason}, status)
         return []
     used = gateway.last_used()
     by_id, out = {e.id: e for e in events}, []

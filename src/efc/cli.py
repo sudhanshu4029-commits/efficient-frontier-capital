@@ -110,21 +110,23 @@ app.add_typer(live_app, name="live")
 
 
 @live_app.command("run-b")
-def live_run_b(repo: str = typer.Option("", help="Local clone of the public track-record repo")):
+def live_run_b(
+    repo: str = typer.Option("", help="Local clone of the public track-record repo"),
+) -> None:
     """Decide strategy B now (stale data -> no trade), write the snapshot and its hash."""
     from pathlib import Path
 
+    from efc.cio.cycle import run_cycle
     from efc.config import get_settings
     from efc.live.calendar import now_ist
-    from efc.live.jobs import weekly_b
 
-    run_ts = now_ist()  # a decision can't be backdated
     start = get_settings().live_start
-    if run_ts < start:
+    if now_ist() < start:
         typer.echo(f"book B goes live on {start:%d %b %Y %H:%M} IST; nothing recorded")
         raise typer.Exit(1)
-    r = weekly_b(_open_db(), run_ts, track_repo=Path(repo) if repo else None)
-    typer.echo(f"{r.status} {r.snapshot_path or ''}")
+    con = _open_db()  # may wait for another job; the cycle reads the clock after that
+    r = run_cycle(con, now_ist().date(), ("B",), track_repo=Path(repo) if repo else None)
+    typer.echo(f"{r.per_book_status['B']} {r.snapshots.get('B', '')}")
 
 
 @live_app.command("settle")

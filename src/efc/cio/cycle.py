@@ -88,45 +88,52 @@ def _vetoes(con, day: date, book: str, d: dict, s) -> list[str]:
 
 
 def _run_book(
-    con, day: date, book: str, ts: datetime, *, holidays, snap_dir, track_repo, s, quiet: bool
+    con, day: date, book: str, clock, *, holidays, snap_dir, track_repo, s, quiet: bool
 ) -> tuple[str, Path | None]:
-    as_of = expected_close(ts, holidays)
-    existing = jobs._existing(con, ts, as_of, book)
-    if existing:
-        export_hashes(con, snap_dir)
-        return existing.status, existing.snapshot_path
-    problems = jobs.data_problems(con, as_of, holidays)
-    if problems:
-        step = f"weekly_{book.lower()}"
-        audit.log(
-            con, step, day, {"expected_close": str(as_of)}, {"problems": problems}, "stale_data"
-        )
-        if not quiet:
-            alerts.send(
-                f"STALE_DATA {step} {day}: {'; '.join(problems)}. "
-                "No trade; it retries after the next refresh."
-            )
-        return "stale_data", None
-    finish(con, day, Step.REFRESH, book, {"as_of": str(as_of)})
-    d = _construct(con, day, book, ts, as_of, s)
-    vetoes = _vetoes(con, day, book, d, s)
-    if vetoes:
-        alerts.send(f"VETO book {book} {day}: {'; '.join(vetoes)}. The book holds.")
-        w = jobs._current_weights(con, s, as_of, book)
-        d = d | {
-            "target": w[w > 0].to_dict() if w is not None else {},
-            "held": True,
-            "relaxations": [f"vetoed by {v}" for v in vetoes],
-        }
+    """The time on the record is read just before recording. If a session closed while the decision
+    was being computed, it is computed again from the new close."""
+    while True:
+        ts = clock()
+        as_of = expected_close(ts, holidays)
+        existing = jobs._existing(con, ts, as_of, book)
+        if existing:
+            export_hashes(con, snap_dir)
+            return existing.status, existing.snapshot_path
+        problems = jobs.data_problems(con, as_of, holidays, book)
+        if problems:
+            step = f"weekly_{book.lower()}"
+            info = {"expected_close": str(as_of)}
+            audit.log(con, step, day, info, {"problems": problems}, "stale_data")
+            if not quiet:
+                alerts.send(
+                    f"STALE_DATA {step} {day}: {'; '.join(problems)}. "
+                    "No trade; it retries after the next refresh."
+                )
+            return "stale_data", None
+        finish(con, day, Step.REFRESH, book, {"as_of": str(as_of)})
+        d = _construct(con, day, book, ts, as_of, s)
+        vetoes = _vetoes(con, day, book, d, s)
+        if vetoes:
+            w = jobs._current_weights(con, s, as_of, book)
+            d = d | {
+                "target": w[w > 0].to_dict() if w is not None else {},
+                "held": True,
+                "relaxations": [f"vetoed by {v}" for v in vetoes],
+            }
+        now = clock()
+        if expected_close(now, holidays) == as_of:
+            break
+    status = "vetoed" if vetoes else "held" if d["held"] else "traded"
 
     def steps() -> None:
-        finish(
-            con, day, Step.TRADE, book, {"names": len(d["target"])}, "held" if d["held"] else "ok"
-        )
+        outcome = {"outcome": status, "vetoes": vetoes, "names": len(d["target"])}
+        finish(con, day, Step.TRADE, book, outcome, status)
         finish(con, day, Step.SNAPSHOT, book, {"as_of": str(as_of)})
 
-    r = jobs.record_decision(con, book, ts, as_of, d, snap_dir, track_repo, also=steps)
-    return ("vetoed" if vetoes else r.status), r.snapshot_path
+    r = jobs.record_decision(con, book, now, as_of, d, snap_dir, track_repo, also=steps)
+    if vetoes:  # after recording: a slow message must not delay the record
+        alerts.send(f"VETO book {book} {day}: {'; '.join(vetoes)}. The book holds.")
+    return status, r.snapshot_path
 
 
 def run_cycle(
@@ -141,8 +148,10 @@ def run_cycle(
     track_repo: Path | None = None,
     settings=None,
     sources=None,
+    ai: bool = True,
 ) -> CycleResult:
-    """`clock` gives the time each decision is recorded. `sources` overrides the event feeds."""
+    """`clock` gives the time each decision is recorded. `sources` overrides the event feeds.
+    ai=False uses the AI views already stored and asks no model."""
     s = settings or get_settings()
     snap_dir = Path(snap_dir or s.path(s.live_dir) / "snapshots")
     out = CycleResult()
@@ -153,7 +162,7 @@ def run_cycle(
             con,
             cycle_date,
             book,
-            clock(),
+            clock,
             holidays=holidays,
             snap_dir=snap_dir,
             track_repo=track_repo,
@@ -174,7 +183,7 @@ def run_cycle(
             for b in with_ai
             if not jobs._existing(con, clock(), expected_close(clock(), holidays), b)
         ]
-        if undecided and "stale_data" not in out.per_book_status.values():
+        if ai and undecided and "stale_data" not in out.per_book_status.values():
             out.ai_available = prepare_ai(con, cycle_date, clock, mode, sources)
         for b in with_ai:
             run(b)

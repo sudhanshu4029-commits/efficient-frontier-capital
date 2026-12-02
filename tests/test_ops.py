@@ -13,7 +13,7 @@ from efc.live import alerts, scheduler
 from efc.live.calendar import committee_day, first_trading_day
 from efc.llm.gateway import configure
 from efc.llm.providers.fake import FakeProvider
-from efc.risk import compliance
+from efc.risk.limits import LimitReport
 from tests.test_cycle import CFG, DAY, HOL, TIER, TS, Clock
 from tests.test_walkforward import build
 
@@ -107,16 +107,13 @@ def test_memo_has_facts_prose_and_disclaimer(con, tmp_path, seen, fake):
 
 
 def test_memo_lists_every_vetoed_trade(con, tmp_path, seen, fake, monkeypatch):
-    other = build(tmp_path / "v.duckdb")
+    monkeypatch.setattr("efc.cio.cycle.compliance_check", lambda *a: LimitReport(False, ["restricted: X (client)"]))
     _cycle(con, tmp_path, ("B",))
-    target = json.loads(con.execute("select target from pending_orders").fetchall()[0][0])
-    name = max(target, key=target.get)
-    monkeypatch.setattr(compliance, "restricted", lambda: {name: "client"})
-    run_cycle(other, DAY, ("B",), clock=Clock(), holidays=HOL, snap_dir=tmp_path / "v", sources=[])
-    text = ic_memo(other, DAY, tmp_path / "m").read_text(encoding="utf-8")
-    assert "| B | vetoed |" in text and f"restricted: {name} (client)" in text
+    target = json.loads(con.execute("select payload->>'$.target' from cycle_steps where step = 'CONSTRUCT'").fetchall()[0][0])
+    text = ic_memo(con, DAY, tmp_path / "m").read_text(encoding="utf-8")
+    assert "| B | vetoed |" in text and "restricted: X (client)" in text
     vetoed = text.split("## Vetoed trades")[1].split("##")[0]
-    assert all(s in vetoed for s in target)
+    assert len(target) >= 20 and all(s in vetoed for s in target)
 
 
 def test_memo_says_when_the_model_was_missing(con, tmp_path, seen, fake):
@@ -125,7 +122,7 @@ def test_memo_says_when_the_model_was_missing(con, tmp_path, seen, fake):
     con.execute("insert into events values ('e1', 'S03', 'guidance_change', 'high', 's', 'A quote that is long enough', ?, ['https://x/1'], now())", [when])
     run_cycle(con, DAY, ("E",), clock=Clock(), holidays=HOL, snap_dir=tmp_path / "s", sources=[])
     text = ic_memo(con, DAY, tmp_path).read_text(encoding="utf-8")
-    assert "AI desks: not available" in text and "[WRITE THIS SECTION]" in text
+    assert "AI desks: not available for part" in text and "[WRITE THIS SECTION]" in text
 
 
 def test_new_thesis_alerts_are_sent_once(con, seen, monkeypatch):
@@ -137,6 +134,62 @@ def test_new_thesis_alerts_are_sent_once(con, seen, monkeypatch):
     scheduler.send_thesis_alerts(con, DAY)
     scheduler.send_thesis_alerts(con, DAY)
     assert len(seen) == 1 and "TCS" in seen[0] and "kill" in seen[0]
+
+
+def test_memo_says_a_view_was_not_challenged(con, tmp_path, seen, fake):
+    p = tmp_path / "f.txt"
+    quote = "Margin guidance was raised to 23% for the year"
+    p.write_text(quote, encoding="utf-8")
+    when = TS - timedelta(days=1)
+    con.execute("insert into events_raw values ('https://x/1', 'nse', 't', 'S03', ?, ?, ?, 'labelled', 'g')", [when, when, str(p)])
+    con.execute("insert into events values ('e1', 'S03', 'guidance_change', 'high', 's', ?, ?, ['https://x/1'], now())", [quote, when])
+    fake.script([json.dumps({"views": [{"kind": "absolute", "long": ["S03"], "short": [], "q": 0.06, "horizon_months": 3, "confidence": 0.8,
+                                        "p_hit": 0.7, "rationale": "r", "event_ids": ["e1"]}]})])  # then the advocate finds no model
+    run_cycle(con, DAY, ("E",), clock=Clock(), holidays=HOL, snap_dir=tmp_path / "s", sources=[])
+    text = ic_memo(con, DAY, tmp_path).read_text(encoding="utf-8")
+    assert "AI desks: not available for part" in text and "not challenged" in text
+
+
+def test_memo_is_written_once_per_set_of_decisions(con, tmp_path, seen, fake, monkeypatch):
+    made = []
+    monkeypatch.setattr("efc.desks.ic_memo.ic_memo", lambda c, d: made.append(d) or tmp_path / "x.md")
+    scheduler.write_memo(con, DAY)
+    assert made == []  # nothing was decided
+    _cycle(con, tmp_path, ("B",))
+    scheduler.write_memo(con, DAY)
+    scheduler.write_memo(con, DAY)
+    assert made == [DAY]
+    _cycle(con, tmp_path, ("C",))
+    scheduler.write_memo(con, DAY)
+    assert made == [DAY, DAY]
+
+
+def test_desks_prepare_once_a_week_and_never_near_the_committee(con, monkeypatch):
+    units = []
+    monkeypatch.setattr(scheduler, "_with_db", lambda f: f(con))
+    monkeypatch.setattr(scheduler, "label_backlog", lambda *a: None)
+    monkeypatch.setattr("efc.cio.steps.ai_unit", lambda c, d, clock, **k: units.append(d) or len(units) % 3 != 0)
+    scheduler.prepare(lambda: datetime(2027, 1, 4, 8, 0))
+    assert len(units) == 3  # one unit of work per turn, until there is none left
+    scheduler.prepare(lambda: datetime(2027, 1, 4, 8, 50))
+    assert len(units) == 3
+    for b in ("E", "HE"):
+        con.execute("insert into pending_orders (book, decision_ts, as_of, status) values (?, '2027-01-04 09:02', '2027-01-01', 'settled')", [b])
+    scheduler.prepare(lambda: datetime(2027, 1, 5, 8, 0))
+    assert len(units) == 3  # this week is decided: no Claude tokens until the next one
+
+
+def test_evening_start_waits_for_complete_data(con, monkeypatch):
+    done = []
+    monkeypatch.setattr(scheduler, "_with_db", lambda f: f(con))
+    monkeypatch.setattr(scheduler, "decide", lambda *a, **k: done.append(k))
+    monkeypatch.setattr("efc.cio.steps.ai_unit", lambda *a, **k: done.append("ai") or False)
+    scheduler.evening_start(lambda: datetime(2026, 12, 31, 19, 15))  # the fixture's data ends in 2020
+    assert done == []
+
+
+def test_core_tries_again_before_the_open():
+    assert [t for n, t, _ in scheduler.jobs_for("core") if n == "committee"] == ["09:00", "09:06", "09:11"]
 
 
 def test_labelling_works_in_short_turns(con, monkeypatch):
@@ -153,13 +206,18 @@ def test_labelling_works_in_short_turns(con, monkeypatch):
     assert len(turns) == 2
 
 
-def test_monthly_pack_waits_for_enough_history(con, tmp_path, monkeypatch):
-    from efc.performance.factsheet import monthly_pack
+def test_monthly_pack_counts_the_first_month(con, tmp_path, monkeypatch):
+    import efc.performance.factsheet as fs
 
-    con.execute("insert into nav select 'B', last_day(d::DATE), 100 + 3 * i + (i % 2), now() from (select i, '2020-06-01'::DATE + to_months(i::INT) d from range(7) t(i))")
-    con.execute("insert into nav values ('H', '2020-11-30', 100, now()), ('H', '2020-12-31', 101, now())")
-    out = monthly_pack(con, date(2021, 1, 4), tmp_path)
-    assert [p.name for p in out] == ["factsheet_B_202012.html"]
+    got = {}
+    monkeypatch.setattr(fs, "factsheet", lambda c, book, end, navs, **k: got.update({book: navs}) or tmp_path / f"{book}.html")
+    con.execute("insert into nav select 'B', last_day(d::DATE), 1e7 * (1.02 + 0.01 * i), now() from (select i, '2020-07-01'::DATE + to_months(i::INT) d from range(6) t(i))")
+    con.execute("insert into nav values ('H', '2020-11-30', 1e7, now()), ('H', '2020-12-31', 1e7, now())")
+    fs.monthly_pack(con, date(2021, 1, 4), tmp_path)
+    assert list(got) == ["B"] and len(got["B"]) == 6  # H has two months, too few
+    assert got["B"]["B"].iloc[0] == pytest.approx(1.02)  # measured from the starting capital
+    r = con.execute("select ret from benchmark where month_end = '2020-07-31'").fetchall()[0][0]
+    assert got["B"]["A"].iloc[0] == pytest.approx(1 + r)
 
 
 def test_settings_name_the_start():

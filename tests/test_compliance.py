@@ -58,3 +58,13 @@ def test_view_without_a_public_link_blocks(con):
 
 def test_restricted_file_loads():
     assert isinstance(restricted_from_file(), dict)
+
+
+def test_restricted_file_forms(tmp_path, monkeypatch):
+    from efc.risk import compliance
+
+    monkeypatch.setattr(compliance, "CONFIG_DIR", tmp_path)
+    for text, want in (("restricted: [tcs, INFY]", {"TCS": "listed", "INFY": "listed"}), ("restricted: {tcs: employer}", {"TCS": "employer"}),
+                       ("restricted: {}", {}), ("restricted:", {})):
+        (tmp_path / "restricted.yaml").write_text(text)
+        assert restricted_from_file() == want

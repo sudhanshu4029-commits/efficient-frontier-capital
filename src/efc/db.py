@@ -52,16 +52,26 @@ def insert_df(con: duckdb.DuckDBPyConnection, sql: str, df, name: str = "_df") -
         cur.close()
 
 
+_open_tx: set[int] = set()
+
+
 @contextmanager
 def transaction(con: duckdb.DuckDBPyConnection):
-    """All statements inside are committed together, or none of them."""
+    """All statements inside are committed together, or none. One inside another joins it."""
+    if id(con) in _open_tx:
+        yield con
+        return
     con.execute("begin transaction")
+    _open_tx.add(id(con))
     try:
         yield con
     except BaseException:
         con.execute("rollback")
         raise
-    con.execute("commit")
+    else:
+        con.execute("commit")
+    finally:
+        _open_tx.discard(id(con))
 
 
 def _read(lock: Path) -> str | None:

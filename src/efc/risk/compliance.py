@@ -2,7 +2,6 @@
 veto: the book does not trade this cycle."""
 
 from datetime import date
-from functools import cache
 
 import pandas as pd
 import yaml
@@ -14,11 +13,13 @@ from efc.views.schema import View
 PRIOR_STEPS = ("REFRESH", "CONSTRUCT", "RISK")
 
 
-@cache
 def restricted() -> dict[str, str]:
-    """Symbol → reason."""
-    raw = yaml.safe_load((CONFIG_DIR / "restricted.yaml").read_text(encoding="utf-8"))
-    return raw["restricted"] or {}
+    """Symbol → reason. A plain list of symbols works too. Read fresh, so an edit counts at once."""
+    raw = yaml.safe_load((CONFIG_DIR / "restricted.yaml").read_text(encoding="utf-8")) or {}
+    names = raw.get("restricted") or {}
+    if isinstance(names, list):
+        names = dict.fromkeys(names, "listed")
+    return {str(k).strip().upper(): str(v) for k, v in names.items()}
 
 
 def compliance_check(

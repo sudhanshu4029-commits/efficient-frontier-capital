@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from efc.db import transaction
 from efc.llm import generate
 from efc.views.schema import Source, View, new_id
 from efc.views.store import save_view
@@ -59,26 +60,27 @@ def challenge(view: View) -> Challenge:
 def apply_challenge(con, view: View, ch: Challenge) -> View:
     """Record the challenge and return the view to use. A cut AI view is a new view that supersedes
     the original, so both stay on record."""
-    if not con.execute("select 1 from views where id = ?", [view.id]).fetchall():
-        save_view(con, view)
-    con.execute(
-        "insert into challenges values (?, ?, ?, ?, ?)",
-        [
-            ch.view_id,
-            ch.counter_case,
-            ch.strength,
-            json.dumps([s.model_dump(mode="json") for s in ch.sources]),
-            datetime.now(),
-        ],
-    )
-    if view.source_type != "ai" or CUT[ch.strength] == 1.0:
-        return view
-    cut = view.model_copy(
-        update={
-            "id": new_id(),
-            "confidence": view.confidence * CUT[ch.strength],
-            "supersedes": view.id,
-        }
-    )
-    save_view(con, cut)
-    return cut
+    with transaction(con):
+        if not con.execute("select 1 from views where id = ?", [view.id]).fetchall():
+            save_view(con, view)
+        con.execute(
+            "insert into challenges values (?, ?, ?, ?, ?)",
+            [
+                ch.view_id,
+                ch.counter_case,
+                ch.strength,
+                json.dumps([s.model_dump(mode="json") for s in ch.sources]),
+                datetime.now(),
+            ],
+        )
+        if view.source_type != "ai" or CUT[ch.strength] == 1.0:
+            return view
+        cut = view.model_copy(
+            update={
+                "id": new_id(),
+                "confidence": view.confidence * CUT[ch.strength],
+                "supersedes": view.id,
+            }
+        )
+        save_view(con, cut)
+        return cut

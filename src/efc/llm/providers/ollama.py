@@ -8,8 +8,8 @@ from efc.llm.base import Completion, LLMUnavailable
 class OllamaProvider:
     name = "ollama"
 
-    def __init__(self, base_url: str, client: httpx.Client | None = None, timeout: float = 600):
-        self.base_url = base_url.rstrip("/")
+    def __init__(self, base_url: str, client: httpx.Client | None = None, timeout: float = 240):
+        self.base_url, self.timeout = base_url.rstrip("/"), timeout
         self.client = client or httpx.Client(timeout=timeout)
 
     def complete(self, model, system, messages, json_schema):

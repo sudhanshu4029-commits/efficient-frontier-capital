@@ -12,6 +12,7 @@ from efc.portfolio.market_weights import market_weights
 from efc.portfolio.optimiser import OptResult, optimise
 from efc.portfolio.risk_models import lw_cov_unbalanced
 from efc.quant.scl import excess_panel, run_scl
+from efc.risk import compliance
 
 LAMBDA_FLOOR = 1.0
 
@@ -51,8 +52,11 @@ def b_inputs(con, as_of: date, settings) -> BInputs | None:
     w_mkt = w_mkt / w_mkt.sum()
     lam = max(implied_lambda(mkt), LAMBDA_FLOOR)
     sectors = pd.Series(dict(con.execute("select symbol, sector from universe").fetchall()))
+    adv = adv_inr(con, as_of).reindex(syms).fillna(0.0)
+    # A restricted name can't be bought, so it leaves the book instead of vetoing it every week.
+    adv[adv.index.isin(compliance.restricted())] = 0.0
     return BInputs(implied_returns(cov, w_mkt, lam), cov, sc["beta"].reindex(syms),
-                   sectors, w_mkt, adv_inr(con, as_of).reindex(syms).fillna(0.0), lam)
+                   sectors, w_mkt, adv, lam)
 
 
 def b_target(con, as_of: date, w_prev: pd.Series | None, settings) -> tuple[OptResult, BInputs]:

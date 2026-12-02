@@ -20,12 +20,15 @@ def _prompt(messages: list[dict], json_schema: dict | None) -> str:
 class ClaudeSDKProvider:
     name = "claude_sdk"
 
-    def __init__(self, query_fn=None):
-        self._query = query_fn
+    def __init__(self, query_fn=None, timeout: float = 150):
+        self._query, self.timeout = query_fn, timeout
 
     def complete(self, model, system, messages, json_schema):
         try:
-            return asyncio.run(self._complete(model, system, messages, json_schema))
+            call = self._complete(model, system, messages, json_schema)
+            return asyncio.run(asyncio.wait_for(call, self.timeout))
+        except TimeoutError as e:
+            raise LLMUnavailable("claude_sdk: no answer in time", reason="claude_timeout") from e
         except LLMUnavailable:
             raise
         except Exception as e:  # login expired, plan limit, CLI missing, process error

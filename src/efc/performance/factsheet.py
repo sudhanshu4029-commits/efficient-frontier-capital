@@ -52,23 +52,24 @@ MIN_MONTHS = 6  # returns needed before a factsheet means anything
 
 
 def monthly_pack(con, today: date, out_dir: Path | None = None) -> list[Path]:
-    """Factsheets to the last month-end for every live book with enough history."""
+    """Factsheets to the last month-end for every live book with enough history. Both the book and
+    the index are measured from the month-end before the book's first fill, the book at its starting
+    capital, so the first month and the cost of building the book count."""
     end = (pd.Timestamp(today) - pd.offsets.MonthEnd(1)).date()
-    bench = con.execute("select month_end, tri from benchmark where month_end <= ?", [end]).df()
-    bench = bench.set_index(pd.to_datetime(bench["month_end"]))["tri"]
-    if bench.eq(0).all():  # a source without levels: rebuild them from returns
-        r = con.execute("select month_end, ret from benchmark where month_end <= ? order by 1",
-                        [end]).df()
-        bench = pd.Series((1 + r["ret"]).cumprod().to_numpy(), index=pd.to_datetime(r["month_end"]))
+    r = con.execute(
+        "select month_end, ret from benchmark where month_end <= ? order by 1", [end]
+    ).df()
+    index = pd.Series((1 + r["ret"]).cumprod().to_numpy(), index=pd.to_datetime(r["month_end"]))
     out = []
     for (book,) in con.execute("select distinct book from nav order by 1").fetchall():
         n = con.execute("select date, nav_inr from nav where book = ? and date <= ? order by date",
                         [book, end]).df()
         n["month_end"] = pd.to_datetime(n["date"]) + pd.offsets.MonthEnd(0)
-        m = n.groupby("month_end")["nav_inr"].last()
-        both = pd.DataFrame({book: m, "A": bench.reindex(m.index)}).dropna()
-        if len(both) <= MIN_MONTHS:
+        m = n.groupby("month_end")["nav_inr"].last() / get_settings().nav_inr
+        if len(m) < MIN_MONTHS:
             continue
-        both = (both / both.iloc[0]).reset_index(names="month_end")
+        base = index.get(m.index[0] - pd.offsets.MonthEnd(1), 1.0)
+        both = pd.DataFrame({book: m, "A": index.reindex(m.index) / base}).dropna()
+        both = both.reset_index(names="month_end")
         out.append(factsheet(con, book, end, navs=both, out_dir=out_dir, note="Live paper record."))
     return out

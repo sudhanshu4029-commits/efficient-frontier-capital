@@ -5,6 +5,7 @@ write the snapshot and its hash. settle_pending: once the next open is in the da
 pending orders through the paper broker. Both are idempotent."""
 
 import json
+import logging
 import subprocess
 import uuid
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from efc.portfolio.optimiser import OptResult
 from efc.portfolio.strategy_b import b_target
 from efc.views.to_bl import book_target
 
+log = logging.getLogger("efc.jobs")
 BOOK = "B"
 STUCK_DAYS = 5
 MIN_TURNOVER_BUDGET = 0.02  # below this, hold until the next calendar month
@@ -39,8 +41,9 @@ class JobResult:
     snapshot_path: Path | None
 
 
-def data_problems(con, as_of: date, holidays=None) -> list[str]:
-    """Why the data cannot support a decision as of `as_of` (empty = fresh and complete)."""
+def data_problems(con, as_of: date, holidays=None, book: str | None = None) -> list[str]:
+    """Why the data cannot support a decision as of `as_of` (empty = fresh and complete). Held names
+    are those of `book`, or of every book if none is given."""
     out = []
     members = members_on(as_of, con)
     need = MIN_COVERAGE * len(members)
@@ -54,8 +57,9 @@ def data_problems(con, as_of: date, holidays=None) -> list[str]:
     n = covered("select symbol from shares_outstanding")
     if n < need:
         out.append(f"shares outstanding: {n}/{len(members)} members")
-    held = {r[0] for r in con.execute("select distinct symbol from positions p where qty > 0 and "
-            "date = (select max(date) from cash c where c.book = p.book)").fetchall()}
+    held = {r[0] for r in con.execute(
+        "select distinct symbol from positions p where qty > 0 and (p.book = ? or ? is null) and "
+        "date = (select max(date) from cash c where c.book = p.book)", [book, book]).fetchall()}
     out += unexplained_jumps(con, as_of, {*members, *held})
     # Estimation uses complete months only: the last month-end on or before as_of.
     month_end = (pd.Timestamp(as_of) + pd.offsets.MonthEnd(0)).date()
@@ -192,7 +196,14 @@ def settle_pending(con, settings=None) -> int:
     s = settings or get_settings()
     books = [r[0] for r in con.execute("select distinct book from pending_orders union select "
                                        "distinct book from cash order by 1").fetchall()]
-    return sum(_settle_book(con, b, s) for b in books)
+    n = 0
+    for b in books:
+        try:
+            n += _settle_book(con, b, s)
+        except Exception as e:  # rolled back; tried again at the next refresh
+            log.exception("settling book %s failed", b)
+            alerts.send(f"SETTLE_FAILED book {b}: {type(e).__name__}")
+    return n
 
 
 def _settle_book(con, book: str, s) -> int:

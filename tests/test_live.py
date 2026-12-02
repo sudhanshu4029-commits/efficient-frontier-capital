@@ -172,8 +172,7 @@ def test_crash_during_settlement_rolls_back(con, tmp_path, alerts_seen, monkeypa
         raise RuntimeError("power cut")
 
     monkeypatch.setattr(jobs, "rebalance", dies_after)
-    with pytest.raises(RuntimeError):
-        settle_pending(con)
+    assert settle_pending(con) == 0 and any("SETTLE_FAILED" in a for a in alerts_seen)
     assert _count(con, "select count(*) from trades") == 0
     monkeypatch.setattr(jobs, "rebalance", real)
     n = settle_pending(con)

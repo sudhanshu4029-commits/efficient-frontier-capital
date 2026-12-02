@@ -7,6 +7,10 @@ from efc.cio.notify import notify
 log = logging.getLogger("efc.alerts")
 
 
+muted = False  # rehearsals log their alerts but never send them
+
+
 def send(msg: str) -> None:
     log.warning("ALERT %s", msg)
-    notify(msg)
+    if not muted:
+        notify(msg)

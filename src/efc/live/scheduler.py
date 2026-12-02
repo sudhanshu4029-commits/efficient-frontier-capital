@@ -9,7 +9,9 @@ core (no model needed, so nothing about a model can stop it)
 
 desks (Claude login and Ollama)
 - every two hours 09:30–17:00 and 20:00: filings and news, labelled by the local model
-- 08:00: analysts and devil's advocate. 09:02: books E and HE, then the committee memo
+- 08:00, if books E and HE have not decided this week: analysts and devil's advocate, one model call
+  at a time with the database free in between, and nothing from 08:45 to 09:20
+- 09:02: books E and HE from the stored views, then the committee memo
 
 Nothing is decided before settings.live_start; the first decisions are made that same evening."""
 
@@ -82,7 +84,7 @@ def decide(con, now, morning: bool, role: str = "core") -> None:
         return
     before = con.execute("select count(*) from live_snapshots").fetchall()[0][0]
     repo = os.environ.get("EFC_TRACK_REPO")
-    cycle.run_cycle(con, now.date(), books, track_repo=Path(repo) if repo else None)
+    cycle.run_cycle(con, now.date(), books, track_repo=Path(repo) if repo else None, ai=False)
     after = con.execute("select count(*) from live_snapshots").fetchall()[0][0]
     if after > before and not repo:
         alerts.send(
@@ -91,19 +93,30 @@ def decide(con, now, morning: bool, role: str = "core") -> None:
         )
 
 
+def write_memo(con, day) -> None:
+    """One memo per set of decisions: written again only if another book has decided since."""
+    from efc.cio.steps import ALL, Step, done, finish
+    from efc.desks import ic_memo
+
+    n = con.execute(
+        "select count(*) from cycle_steps where cycle_date = ? and step = 'TRADE'", [day]
+    ).fetchall()[0][0]
+    old = done(con, day, Step.REPORT, ALL)
+    if n and (old is None or old["books"] != n):
+        p = ic_memo.ic_memo(con, day)
+        finish(con, day, Step.REPORT, ALL, {"books": n, "file": p.name})
+        alerts.send(f"Committee memo ready: {p.name}")
+
+
 def committee(role: str) -> None:
-    def work(con):
-        decide(con, now_ist(), morning=True, role=role)
-        day = now_ist().date()
-        made = con.execute(
-            "select count(*) from cycle_steps where cycle_date = ? and step = 'TRADE'", [day]
-        ).fetchall()[0][0]
-        if role == "desks" and made:
-            from efc.desks.ic_memo import ic_memo
+    """Decisions only: the desks' views are already stored, so this asks no model but the writer."""
+    _with_db(lambda con: decide(con, now_ist(), morning=True, role=role))
+    if role == "desks":
+        _with_db(lambda con: write_memo(con, now_ist().date()))
 
-            alerts.send(f"Committee memo ready: {ic_memo(con, day).name}")
 
-    _with_db(work)
+def _near_committee(now) -> bool:
+    return (8, 45) <= (now.hour, now.minute) < (9, 20)
 
 
 def _waiting(con) -> int:
@@ -116,10 +129,7 @@ def label_backlog(clock=now_ist) -> None:
     from efc.desks import events
 
     left = _with_db(_waiting)
-    while left:
-        now = clock()
-        if (8, 45) <= (now.hour, now.minute) < (9, 20):
-            return
+    while left and not _near_committee(clock()):
         _with_db(lambda con: events.process_events(con, limit=TURN))
         before, left = left, _with_db(_waiting)
         if left >= before:
@@ -135,38 +145,74 @@ def take_in() -> None:
 
     def work(con):
         purge_tmp()
-        intake(
-            con, [NSEAnnouncements(), BSEAnnouncements(), RssNews()], now_ist() - timedelta(days=7)
-        )
+        feeds = [NSEAnnouncements(), BSEAnnouncements(), RssNews()]
+        intake(con, feeds, now_ist() - timedelta(days=7))
         run_triage(con)
         budget_alert(con, now_ist())
 
-    _with_db(work)
-    label_backlog()
-
-
-def prepare() -> None:
-    """Analysts and advocate before the committee, so 09:02 only has to do arithmetic."""
-    from efc.cio.steps import prepare_ai
-
-    now = now_ist()
-    if now >= get_settings().live_start and is_trading_day(now.date()):
+    if not _near_committee(now_ist()):
+        _with_db(work)
         label_backlog()
-        _with_db(lambda con: prepare_ai(con, now.date(), now_ist))
+
+
+def _undecided(con, now) -> bool:
+    """Has some AI book still to decide this ISO week?"""
+    rows = con.execute("select book, decision_ts from pending_orders").fetchall()
+    week = now.isocalendar()[:2]
+    decided = {b for b, ts in rows if ts.isocalendar()[:2] == week}
+    return not set(ROLE_BOOKS["desks"]) <= decided
+
+
+def _ai_work(clock) -> None:
+    """Analysts and advocate, one model call at a time with the database free in between."""
+    from efc.cio import steps
+
+    while not _near_committee(clock()):
+        if not _with_db(lambda con: steps.ai_unit(con, clock().date(), clock)):
+            return
+
+
+def prepare(clock=now_ist) -> None:
+    """Before the committee, once a week: the only job that spends Claude tokens on views."""
+    now = clock()
+    if now < get_settings().live_start or not is_trading_day(now.date()) or _near_committee(now):
+        return
+    if _with_db(lambda con: _undecided(con, now)):
+        label_backlog(clock)
+        _ai_work(clock)
 
 
 def monthly() -> None:
+    """Runs daily, works if the month's factsheets are missing: a PC that was off catches up."""
+    import pandas as pd
+
     from efc.performance.factsheet import monthly_pack
 
-    today = now_ist().date()
-    if today == first_trading_day(today):
+    today, s = now_ist().date(), get_settings()
+    month = (pd.Timestamp(today) - pd.offsets.MonthEnd(1)).strftime("%Y%m")
+    made = list(s.path(s.reports_dir).glob(f"factsheet_*_{month}.html"))
+    if today >= first_trading_day(today) and not made:
         for p in _with_db(lambda con: monthly_pack(con, today)):
             alerts.send(f"Factsheet ready: {p.name}")
 
 
-def evening_start() -> None:
-    """Books E and HE on the go-live evening, once the day's close is in."""
-    _with_db(lambda con: decide(con, now_ist(), morning=False, role="desks"))
+def evening_start(clock=now_ist) -> None:
+    """Books E and HE on the go-live evening, once that day's close is complete."""
+    from efc.live.jobs import data_problems
+
+    now = clock()
+    if now < get_settings().live_start:
+        return
+
+    def ready(con) -> bool:
+        begun = {r[0] for r in con.execute("select distinct book from pending_orders").fetchall()}
+        missing = set(ROLE_BOOKS["desks"]) - begun
+        return bool(missing) and not data_problems(con, expected_close(now))
+
+    if _with_db(ready):
+        _ai_work(clock)
+        _with_db(lambda con: decide(con, clock(), morning=False, role="desks"))
+        _with_db(lambda con: write_memo(con, clock().date()))
 
 
 def jobs_for(role: str) -> list[tuple[str, str, object]]:
@@ -174,13 +220,15 @@ def jobs_for(role: str) -> list[tuple[str, str, object]]:
     if role == "core":
         return [
             *[("refresh", t, refresh_and_settle) for t in ("18:30", "20:30", "22:30", "07:45")],
-            ("committee", "09:00", lambda: committee("core")),
+            # Three tries before the 09:15 open; the first that works makes the others no-ops.
+            *[("committee", t, lambda: committee("core")) for t in ("09:00", "09:06", "09:11")],
             ("monthly", "19:00", monthly),
         ]
+    intake_times = ("09:30", "11:00", "13:00", "15:00", "17:00", "20:00")
     return [
         ("prepare", "08:00", prepare),
         ("committee", "09:02", lambda: committee("desks")),
-        *[("intake", t, take_in) for t in ("09:30", "11:00", "13:00", "15:00", "17:00", "20:00")],
+        *[("intake", t, take_in) for t in intake_times],
         *[("evening_start", t, evening_start) for t in ("19:15", "21:00", "23:00")],
     ]
 
@@ -193,7 +241,7 @@ def guarded(name: str, job):
             job()
         except Exception as e:
             log.exception("%s failed", name)
-            alerts.send(f"JOB_FAILED {name}: {type(e).__name__}: {e}")
+            alerts.send(f"JOB_FAILED {name}: {type(e).__name__}. Details are in the container log.")
 
     return run
 

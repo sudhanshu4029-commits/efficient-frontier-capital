@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from efc.config import get_settings
 from efc.db import connect, write_lock
+from efc.live import alerts
 from efc.live.calendar import now_ist
 from efc.llm import gateway
 
@@ -26,6 +27,7 @@ def rehearse(ai: bool = True) -> str:
     con = connect(root / "copy.duckdb")
     gateway.configure(con=con)
     day, lines = now_ist().date(), []
+    alerts.muted = True
     try:
         books = BOOKS if ai else tuple(b for b in BOOKS if b not in ("E", "HE"))
         if ai:
@@ -39,6 +41,7 @@ def rehearse(ai: bool = True) -> str:
         lines.append(f"books: {r.per_book_status}")
         lines.append(f"memo: {ic_memo(con, day, root)}")
     finally:
+        alerts.muted = False
         gateway.configure(reset=True)
         con.close()
     return "\n".join(lines)

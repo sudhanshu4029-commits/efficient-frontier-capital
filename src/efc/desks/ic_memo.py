@@ -20,17 +20,20 @@ def _steps(con, day: date, step: str) -> dict[str, dict]:
     return {b: json.loads(p) | {"_status": s} for b, p, s in rows}
 
 
+def _against(v: dict, challenges: dict[str, str]) -> str:
+    said = challenges.get(v["id"]) or challenges.get(v.get("supersedes") or "")
+    if said:
+        return said
+    return {
+        "quant": "none: it is a rule, not an opinion",
+        "ai": "not challenged: the devil's advocate was not available",
+        "human": "not requested",
+    }[v["source_type"]]
+
+
 def _facts(con, day: date) -> dict:
     built, trade = _steps(con, day, "CONSTRUCT"), _steps(con, day, "TRADE")
-    vetoes = {
-        b: [
-            f"{step.lower()}: {x}"
-            for step in ("RISK", "COMPLIANCE")
-            for x in _steps(con, day, step).get(b, {}).get("breaches", [])
-        ]
-        for b in built
-    }
-    against = dict(
+    challenges = dict(
         con.execute("select view_id, strength || ': ' || counter_case from challenges").fetchall()
     )
     missing = con.execute(
@@ -38,18 +41,16 @@ def _facts(con, day: date) -> dict:
     ).fetchall()[0][0]
     books = {}
     for b, d in sorted(built.items()):
-        status = "vetoed" if vetoes[b] else "held" if d["held"] else "traded"
-        if b not in trade:
-            status = "not finished"
+        t = trade.get(b, {"outcome": "not finished", "vetoes": []})
+        vetoed = t["outcome"] == "vetoed"
+        big = sorted(d["target"].items(), key=lambda x: -x[1])[:TOP]
         books[b] = {
-            "status": status,
-            "names": len(d["target"]),
-            "largest": {
-                k: f"{v:.1%}" for k, v in sorted(d["target"].items(), key=lambda x: -x[1])[:TOP]
-            },
-            "limits_relaxed": d["relaxations"],
-            "vetoes": vetoes[b],
-            "vetoed_target": d["target"] if vetoes[b] else {},
+            "status": t["outcome"],
+            "names": t.get("names", 0),
+            "largest": {} if vetoed else {k: f"{v:.1%}" for k, v in big},
+            "notes": d["relaxations"],
+            "vetoes": t["vetoes"],
+            "vetoed_target": d["target"] if vetoed else {},
             "views": [
                 {
                     "by": v["analyst"],
@@ -59,13 +60,13 @@ def _facts(con, day: date) -> dict:
                     "confidence": f"{v['confidence']:.0%}",
                     "why": v["rationale"],
                     "source": v["sources"][0]["url"] if v["sources"] else "price history",
-                    "counter_case": against.get(v["id"])
-                    or against.get(v.get("supersedes") or "", "none"),
+                    "counter_case": _against(v, challenges),
                 }
                 for v in d["views"]
             ],
         }
-    return {"ai_desks": "not available" if missing else "available", "books": books}
+    ai = "not available for part of this cycle" if missing else "available"
+    return {"ai_desks": ai, "books": books}
 
 
 def _risk_rows(con, day: date, books) -> list[str]:
@@ -97,12 +98,12 @@ def ic_memo(con, cycle_date: date, out_dir: Path | None = None) -> Path:
         prose,
         "",
         "## Decisions",
-        "| Book | Outcome | Names | Largest | Limits relaxed |",
+        "| Book | Outcome | Names | Largest | Limits relaxed, or why it held |",
         "|---|---|---|---|---|",
     ]
     for b, d in f["books"].items():
-        big = ", ".join(f"{k} {v}" for k, v in d["largest"].items())
-        eased = ", ".join(d["limits_relaxed"]) or "none"
+        big = ", ".join(f"{k} {v}" for k, v in d["largest"].items()) or "unchanged"
+        eased = ", ".join(d["notes"]) or "none"
         L.append(f"| {b} | {d['status']} | {d['names']} | {big} | {eased} |")
     L += ["", "## Vetoed trades"]
     for b, d in f["books"].items():

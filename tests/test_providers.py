@@ -110,3 +110,24 @@ def test_ollama_bad_body_unavailable():
     client = httpx.Client(transport=bad)
     with pytest.raises(LLMUnavailable):
         OllamaProvider("http://ollama:11434", client=client).complete("m", "s", MSG, SCHEMA)
+
+
+def test_claude_call_has_a_time_limit():
+    import asyncio
+
+    async def query_fn(prompt, options):
+        await asyncio.sleep(30)
+        yield _result()
+
+    with pytest.raises(LLMUnavailable) as e:
+        ClaudeSDKProvider(query_fn=query_fn, timeout=0.2).complete("m", "s", MSG, None)
+    assert e.value.reason == "claude_timeout"
+
+
+def test_model_timeouts_are_shorter_than_the_lock_wait():
+    from inspect import signature
+
+    from efc.db import write_lock
+
+    wait = signature(write_lock).parameters["wait_s"].default
+    assert OllamaProvider("http://x").timeout < wait / 2 and ClaudeSDKProvider().timeout < wait / 2
