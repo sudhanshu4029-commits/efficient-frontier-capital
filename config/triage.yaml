@@ -1,0 +1,17 @@
+# Routine filings dropped before any model sees them. Case-insensitive regular expressions on
+# "Company | Subject: description". `unless` keeps an item the pattern would otherwise drop.
+drop:
+  board_meeting_intimation:
+    match: 'board meeting intimation|intimation of (the )?board meeting|(date|notice) of (the )?board meeting'
+    unless: 'outcome'
+  trading_window:
+    match: 'trading window'
+  duplicate_filing:
+    match: 'duplicate (copy|filing|submission)|re-?submission of'
+  newspaper_publication:
+    match: 'newspaper (publication|advertisement)|copy of newspaper|published in (the )?newspaper'
+  investor_meet_schedule:
+    match: '(analysts?|investors?).{0,40}(meet|con\. ?call)'
+    unless: 'transcript|recording|presentation|outcome'
+  share_certificates:
+    match: '(loss|issue|issuance) of .{0,20}(share )?certificates?|duplicate share certificate'
