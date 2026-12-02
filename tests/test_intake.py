@@ -56,6 +56,14 @@ def test_bse_name_match_and_news_headlines(con, tmp_path):
     assert "Long text" not in items[1].title  # headline and link only
 
 
+def test_split_company_names_are_not_mixed_up(con, tmp_path):
+    for sym, n in (("TMCV", "Tata Motors Ltd."), ("TMPV", "Tata Motors Passenger Vehicles Ltd.")):
+        con.execute("insert into universe values (?, ?, 'X', 'X', now())", [sym, n])
+    body = NEWS.replace(b"TCS wins a large deal in Europe", b"Tata Motors PV raises car prices")
+    (i,) = intake(con, [RssNews(get=lambda u: body, feeds={"n": "u"})], SINCE, tmp_path)
+    assert i.symbol == "TMPV"
+
+
 def test_refetch_is_idempotent(con, tmp_path):
     src = [_src(NSEAnnouncements, NSE)]
     assert len(intake(con, src, SINCE, tmp_path)) == 3

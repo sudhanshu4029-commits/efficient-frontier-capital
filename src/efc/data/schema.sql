@@ -38,3 +38,4 @@ CREATE TABLE IF NOT EXISTS alerts (as_of DATE, symbol VARCHAR, kind VARCHAR, det
 CREATE TABLE IF NOT EXISTS events_raw (url VARCHAR PRIMARY KEY, source VARCHAR, title VARCHAR, symbol VARCHAR, published_at TIMESTAMP, fetched_at TIMESTAMP, text_path VARCHAR, status VARCHAR, reason VARCHAR);
 CREATE TABLE IF NOT EXISTS events (id VARCHAR PRIMARY KEY, symbol VARCHAR, type VARCHAR, materiality VARCHAR, summary VARCHAR, quote VARCHAR, as_of TIMESTAMP, sources VARCHAR[], created_at TIMESTAMP);
 CREATE TABLE IF NOT EXISTS challenges (view_id VARCHAR, counter_case VARCHAR, strength VARCHAR, sources JSON, created_at TIMESTAMP);
+CREATE TABLE IF NOT EXISTS filing_prints (fp VARCHAR PRIMARY KEY, url VARCHAR);

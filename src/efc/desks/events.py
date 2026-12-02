@@ -70,6 +70,22 @@ def quote_found(quote: str, text: str) -> bool:
     return len(q) >= MIN_QUOTE and q in _norm(text)
 
 
+MARK = "\n--- filing ---\n"
+
+
+def _substance(text: str) -> str:
+    """The filing itself when its text could be read, else the exchange's cover note."""
+    _, _, filing = text.partition(MARK)
+    return filing if len(filing.strip()) >= 200 else text
+
+
+def _fingerprint(symbol: str, text: str) -> str | None:
+    """Same company and same filing text → same value, whichever exchange it came from."""
+    _, _, filing = text.partition(MARK)
+    words = re.sub(r"[^a-z0-9]+", "", filing.lower())[:3000]
+    return hashlib.sha256(f"{symbol}|{words}".encode()).hexdigest() if len(words) >= 150 else None
+
+
 def source_passage(quote: str, text: str) -> str | None:
     """The passage of the text the model meant, word for word, or None. Small models garble digits
     when copying ("41:00" for "410"), so a near copy is replaced by the real sentence. At least 85%
@@ -103,7 +119,7 @@ def label_text(text: str, symbol: str) -> Label:
 
 def label_event(item: RawItem) -> Event | None:
     """None when the item is routine or its quote is not in the text."""
-    text = item.text_path.read_text(encoding="utf-8")
+    text = _substance(item.text_path.read_text(encoding="utf-8"))
     lab = label_text(text, item.symbol)
     passage = source_passage(lab.quote, text) if lab.relevant else None
     if passage is None:
@@ -144,7 +160,7 @@ def add_filing_text(item: RawItem, get: Callable[[str], bytes]) -> None:
     if not item.url.lower().endswith(".pdf"):
         return
     text = item.text_path.read_text(encoding="utf-8")
-    if "\n--- filing ---\n" in text:
+    if MARK in text:
         return
     from pypdf import PdfReader
 
@@ -153,7 +169,7 @@ def add_filing_text(item: RawItem, get: Callable[[str], bytes]) -> None:
         body = "\n".join(p.extract_text() or "" for p in pages)
     except Exception:  # unreachable or a scanned image: the announcement text must do
         body = ""
-    item.text_path.write_text(f"{text}\n--- filing ---\n{body}", encoding="utf-8")
+    item.text_path.write_text(f"{text}{MARK}{body}", encoding="utf-8")
 
 
 def _store(con, e: Event) -> None:
@@ -162,6 +178,14 @@ def _store(con, e: Event) -> None:
         "insert into events values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [e.id, e.symbol, e.type, e.materiality, e.summary, e.quote, e.as_of, e.sources,
          datetime.now()],
+    )
+
+
+def _add_source(con, known_url: str, url: str) -> None:
+    con.execute(
+        "update events set sources = list_append(sources, ?) where list_contains(sources, ?) "
+        "and not list_contains(sources, ?)",
+        [url, known_url, url],
     )
 
 
@@ -187,12 +211,21 @@ def process_events(con, get: Callable[[str], bytes] = http_get) -> int:
             status, reason = "rejected", "text was purged before labelling"
         else:
             add_filing_text(item, get)
+            fp = _fingerprint(item.symbol, item.text_path.read_text(encoding="utf-8"))
+            first = con.execute("select url from filing_prints where fp = ?", [fp]).fetchall()
+            if first:
+                _add_source(con, first[0][0], item.url)
+                con.execute("update events_raw set status = 'duplicate', reason = ? where url = ?",
+                            [first[0][0], item.url])
+                continue
             try:
                 e = label_event(item)
             except LLMUnavailable as err:
                 audit.log(con, "events", date.today(), {"left": len(rows) - labelled},
                           {"reason": err.reason}, "llm_unavailable")
                 break
+            if fp:
+                con.execute("insert into filing_prints values (?, ?)", [fp, item.url])
             labelled += 1
             status = "labelled" if e else "rejected"
             reason = e.type if e else "routine, or quote not found"

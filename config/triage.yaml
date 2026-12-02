@@ -15,3 +15,13 @@ drop:
     unless: 'transcript|recording|presentation|outcome'
   share_certificates:
     match: '(loss|issue|issuance) of .{0,20}(share )?certificates?|duplicate share certificate'
+  price_page:
+    match: 'share price (highlights|live)|stock price history|stocks to (watch|buy)'
+  debt_servicing:
+    match: '(interest|principal|coupon) payments?|payment of .{0,20}(interest|principal)|redemption of commercial paper|confirmation of redemption|security cover certificate|debt service reserve'
+  depository_certificate:
+    match: '74 ?\(5\)|depositories .{0,5}participants'
+  employee_shares:
+    match: '\b(ESOPs?|ESOS|ESPS)\b|employee stock option'
+  xbrl_copy:                # the same disclosure is filed as a PDF
+    match: '-XBRL\b'

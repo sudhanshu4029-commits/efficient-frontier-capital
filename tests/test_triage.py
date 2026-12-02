@@ -22,6 +22,16 @@ def _item(title, url="u"):
     ("JSW Steel Ltd (500228) | Intimation of schedule of Analyst/Institutional Investor Meeting.", "investor_meet_schedule"),
     ("TCS Limited | Loss of Share Certificates: duplicate issue", "share_certificates"),
     ("TCS Ltd | Issue of Duplicate Share Certificate", "share_certificates"),
+    ("Infosys Share Price Highlights: Infosys Stock Price History", "price_page"),
+    ("Stocks to watch: Tata Steel, APL Apollo, Paytm", "price_page"),
+    ("HDFC Bank Ltd (500180) | Certificate of interest payment in ISIN - INE040A08427", "debt_servicing"),
+    ("Canara Bank (532483) | Credit Confirmation of Annual Interest Payment", "debt_servicing"),
+    ("Tata Steel Ltd | Redemption of Commercial Paper (''CP'') of Tata Steel Limited", "debt_servicing"),
+    ("X | Confirmation of Redemption/Payment of Interest and Principal: X Limited", "debt_servicing"),
+    ("X | Security Cover Certificate: Beacon Trusteeship", "debt_servicing"),
+    ("Shriram Finance Ltd | Certificate under Regulations 74(5) of SEBI (Depositories Participants)", "depository_certificate"),
+    ("Avenue Supermarts Ltd | Allotment of equity shares under Avenue Supermarts Limited ESOP Scheme 2023", "employee_shares"),
+    ("Samvardhana Motherson | Sale or disposal-XBRL: disposal of a unit", "xbrl_copy"),
     ("TCS Limited | Financial Results: duplicate copy of filing made on 1 Dec", "duplicate_filing"),
 ])
 def test_drop_rules(title, rule):
@@ -34,7 +44,8 @@ def test_drop_rules(title, rule):
     "TCS Limited | Outcome of Board Meeting: approved buyback",
     "L&T | Bagging/Receiving of orders/contracts: large order",
     "TCS Limited | Analysts/Institutional Investor Meet/Con. Call Updates: transcript of the earnings call",
-    "Stocks to watch: TCS trades ex-dividend",
+    "Credit Rating: Vodafone Idea Limited has informed the Exchange about a credit rating upgrade",
+    "Canara Bank | Updates: raising of capital through Tier II bonds",
 ])
 def test_material_items_are_kept(title):
     assert triage(_item(title)).keep

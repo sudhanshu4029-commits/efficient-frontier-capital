@@ -159,3 +159,24 @@ def test_event_stores_the_source_text_and_no_invented_figure(fake, tmp_path):
     e = label_event(_item(tmp_path))
     assert quote_found(e.quote, TEXT) and "1,200" in e.quote
     assert "21" not in e.summary
+
+
+def test_second_copy_of_a_filing_costs_no_model_call(con, fake, tmp_path):
+    body = "\n--- filing ---\nTo the Exchange. " + TEXT + " The board met today and approved the accounts." * 5
+    _raw(con, _item(tmp_path, "https://n/1", text="NSE cover note" + body))
+    _raw(con, _item(tmp_path, "https://b/1", when=T + timedelta(minutes=2), text="BSE cover note" + body.replace("The board", "THE  BOARD")))
+    fake.script([_answer()])
+    assert process_events(con, get=lambda u: b"") == 1
+    assert fake.calls == 1
+    assert con.execute("select sources from events").fetchall() == [(["https://n/1", "https://b/1"],)]
+    assert dict(con.execute("select url, status from events_raw").fetchall()) == {"https://n/1": "labelled", "https://b/1": "duplicate"}
+
+
+def test_model_reads_the_filing_not_the_cover_note(con, fake, tmp_path):
+    cover = "TCS has informed the Exchange about Financial Results"
+    filing = TEXT + " The board met today and approved the accounts." * 5
+    fake.script([_answer(quote=cover)])
+    assert label_event(_item(tmp_path, text=f"{cover}\n--- filing ---\n{filing}")) is None  # boilerplate proves nothing
+    assert cover not in str(fake.last_messages)
+    fake.script([_answer(quote=cover)])
+    assert label_event(_item(tmp_path, "https://n/2", text=f"{cover}\n--- filing ---\n")) is not None  # a scan has no text
