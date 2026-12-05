@@ -316,6 +316,14 @@ def run_app(port: int = 8501, browser: bool = True, showcase: bool = False) -> N
     subprocess.run([sys.executable, "-m", "streamlit", "run", home, *opts], cwd=ROOT, check=False)
 
 
+@app.command("mcp")
+def run_mcp() -> None:
+    """Serve the read-only questions to Claude over stdio (see README)."""
+    from efc.interfaces.mcp_server import main
+
+    main()
+
+
 showcase_app = typer.Typer(no_args_is_help=True)
 app.add_typer(showcase_app, name="showcase")
 

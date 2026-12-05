@@ -102,6 +102,8 @@ COPY = {
     "from src.positions join al using (symbol) where date <= $cut",
     "cash": "select * from src.cash where date <= $cut",
     "nav": "select * from src.nav where date <= $cut",
+    "trades": "select book, '', fill_date, alias, side, qty, null, value_inr, cost_inr, as_of "
+    "from src.trades join al using (symbol) where fill_date <= $cut",  # a price names the stock
     "events": "select 'e' || row_number() over (order by as_of), alias, type, materiality, '', '', "
     "as_of, []::VARCHAR[], as_of from src.events join al using (symbol) where as_of::DATE <= $cut",
     "challenges": f"select view_id, '{HIDDEN}', strength, '[]', c.created_at from src.challenges c "
