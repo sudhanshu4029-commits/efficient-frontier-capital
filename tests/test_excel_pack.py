@@ -81,7 +81,12 @@ def test_the_monthly_job_writes_the_pack_once_and_only_after_go_live(dbs, tmp_pa
         return p
 
     monkeypatch.setattr("efc.interfaces.letter.draft_letter", draft)
-    for now in (datetime(2026, 12, 1, 19), datetime(2027, 1, 1, 19), datetime(2027, 1, 4, 19)):
+    for now in (datetime(2026, 12, 1, 19), datetime(2027, 1, 1, 19), datetime(2027, 2, 1, 19), datetime(2027, 2, 2, 19)):
         monkeypatch.setattr(scheduler, "now_ist", lambda now=now: now)
         scheduler.monthly()
-    assert made == ["202612", "letter 202612"] and len(sent) == 2
+    assert made == ["202701", "letter 202701"] and len(sent) == 2  # December has no fill yet
+    (tmp_path / "drafts" / "letter_202701.md").unlink()  # approved: moved to reports/letters/
+    (tmp_path / "letters").mkdir()
+    (tmp_path / "letters" / "letter_202701.md").write_text("x")
+    scheduler.monthly()
+    assert made == ["202701", "letter 202701"]

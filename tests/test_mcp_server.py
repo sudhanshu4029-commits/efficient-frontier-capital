@@ -77,10 +77,15 @@ def test_tools_work_before_the_first_decision(dbs, monkeypatch):  # noqa: F811
     assert ask("view_history", ticker="S03")["views"] == [] and ask("scorecard")["sources"] == []
 
 
-def test_showcase_mode_covers_the_tools_too(live, monkeypatch):
+def test_showcase_mode_covers_the_tools_too(live, dbs, monkeypatch):  # noqa: F811
     monkeypatch.setenv("EFC_SHOWCASE", "1")
     monkeypatch.setattr(showcase, "today", lambda: TODAY)
     text = json.dumps([ask("exposures"), ask("last_rebalance"), ask("scorecard")])
     assert names_in(text) == [] and not [s for s in SECRET if s in text]
     with pytest.raises(ValueError):
         mcp_server.why_held("S03")  # the real name means nothing there
+    code = json.loads((dbs / "showcase_aliases.json").read_text())["S03"]
+    out = ask("why_held", ticker=code)
+    h = next(b for b in out["books"] if b["book"] == "H")
+    assert 0 < h["index_weight"] < 1 and h["expected_with_views"] > h["expected_by_theory"]
+    assert names_in(json.dumps(out)) == [] and not [s for s in SECRET if s in json.dumps(out)]

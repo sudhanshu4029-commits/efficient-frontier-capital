@@ -47,7 +47,7 @@ Page **Risk room**, then **Committee archive**.
 
 - The optimiser builds 20–30 names within the limits. Risk then checks the result again; a breach vetoes the trade, and nobody can override it.
 - The archive shows every decision, any veto and any limit that had to be eased, with the reason.
-- With Claude: "Why does book E hold FIN-3?" The `why_held` tool answers with the index weight, the theory return, the return after views and the views behind it.
+- With Claude, through `efc mcp --showcase`: "Why does book E hold FIN-3?" The `why_held` tool answers with the index weight, the theory return, the return after views and the views behind it.
 
 ## 6. The record and the factsheet (2 minutes)
 

@@ -1,5 +1,8 @@
 """The monthly letter. Every number comes from the record; the model writes one prose section. A
-draft sits in drafts/ until a person approves it, and only then is it moved to reports/letters/."""
+draft sits in drafts/ until a person approves it, and only then is it moved to reports/letters/.
+
+Private, like everything under reports/: a veto line can name a stock and a weight. It is not for
+sharing as it stands (CLAUDE.md rule 6)."""
 
 from datetime import datetime
 from pathlib import Path
@@ -108,7 +111,7 @@ def letter_facts(con, month: str) -> dict:
     }
 
 
-def draft_letter(con, month: str, out_dir: Path | None = None) -> Path:
+def draft_letter(con, month: str, out_dir: Path | None = None, force: bool = False) -> Path:
     """drafts/letter_<yyyymm>.md, for a person to read, edit and approve."""
     f = letter_facts(con, month)
     prose = prose_section("letter", f)
@@ -154,11 +157,12 @@ def draft_letter(con, month: str, out_dir: Path | None = None) -> Path:
         "",
     ]
     p = Path(out_dir or DRAFTS) / f"letter_{month}.md"
-    if p.exists() and _split(p)[0].get("status") != "draft":
-        raise ValueError(f"{p} is no longer a draft")
+    if p.exists() and not force:
+        raise ValueError(f"{p} exists and may hold your edits: pass force=True to replace it")
     p.parent.mkdir(parents=True, exist_ok=True)
     head = {
         "status": "draft",
+        "private": True,
         "month": month,
         "drafted_at": datetime.now().isoformat(timespec="seconds"),
     }

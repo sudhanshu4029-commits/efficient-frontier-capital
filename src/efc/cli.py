@@ -317,9 +317,15 @@ def run_app(port: int = 8501, browser: bool = True, showcase: bool = False) -> N
 
 
 @app.command("mcp")
-def run_mcp() -> None:
-    """Serve the read-only questions to Claude over stdio (see README)."""
+def run_mcp(showcase: bool = False) -> None:
+    """Serve the read-only questions to Claude over stdio (see README). --showcase: codes, 3 months
+    late, as in the app's showcase version."""
+    import os
+
     from efc.interfaces.mcp_server import main
+
+    if showcase:
+        os.environ["EFC_SHOWCASE"] = "1"
 
     main()
 
@@ -329,14 +335,14 @@ app.add_typer(letter_app, name="letter")
 
 
 @letter_app.command("draft")
-def letter_draft(month: str) -> None:
-    """Draft the letter for a month (YYYYMM) in drafts/."""
+def letter_draft(month: str, force: bool = False) -> None:
+    """Draft the letter for a month (YYYYMM) in drafts/. --force replaces an existing draft."""
     from efc.interfaces.letter import draft_letter
     from efc.llm import gateway
 
     con = _open_db()
     gateway.configure(con=con)
-    typer.echo(str(draft_letter(con, month)))
+    typer.echo(str(draft_letter(con, month, force=force)))
 
 
 @letter_app.command("approve")

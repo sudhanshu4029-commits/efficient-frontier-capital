@@ -127,7 +127,7 @@ Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.1
 ## Running it
 - `GIT_SHA=$(git rev-parse HEAD) docker compose build app`, then `docker compose --profile live up -d`. `scheduler` refreshes data each evening, decides books B, C and H once a week and fills at the next open. `desks` reads filings through the day and decides books E and HE; it signs in to the Claude plan with a token made by `claude setup-token` (see `.env.example`); there is no API key.
 - `uv run efc app` opens the app on this PC: NAV, research and the form for my views, the debate, risk, committee archive, scorecard and a theory lab. It reads a copy of the database, so it can't hold up the fund.
-- `uv run efc app --showcase` is the version to show others: stocks appear as codes and nothing is younger than three months. `uv run efc showcase export` writes charts for a post to `exports/linkedin/`.
+- `uv run efc app --showcase` is the version to show others: stocks appear as codes, prices as indices, and nothing is younger than three months. Codes stop casual reading, but a return history could still be matched to a stock, which is why the three-month delay applies too. `uv run efc showcase export` writes charts for a post to `exports/linkedin/`.
 - `uv run efc report pack 202612` writes the committee's Excel workbook for a month: frontier, capital allocation, security market and characteristic lines, and what the views did. It is also made on the first trading day of each month.
 - `uv run efc mcp` lets Claude ask the fund questions, read-only: why a stock is held, risk exposures, the last rebalance, a stock's view history and the scorecard. Register it once with Claude Code:
 
@@ -135,8 +135,8 @@ Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.1
   claude mcp add efc -- uv --directory C:\path\to\efficient-frontier-capital run efc mcp
   ```
 
-  For Claude Desktop, add the same command under `mcpServers` in `claude_desktop_config.json`. With `EFC_SHOWCASE=1` in its environment it answers from the showcase copy.
-- `uv run efc letter draft 202612` drafts the month's letter in `drafts/`, numbers from the record and one prose section from the writer desk. Edit it, then `uv run efc letter approve 202612` moves it to `reports/letters/` and records who approved it and when. The draft is also made on the first trading day of each month.
+  For Claude Desktop, add the same command under `mcpServers` in `claude_desktop_config.json`. For a demo, register `efc mcp --showcase` instead: it answers from the showcase copy, in codes and three months late.
+- `uv run efc letter draft 202612` drafts the month's letter in `drafts/`, numbers from the record and one prose section from the writer desk. Edit it, then `uv run efc letter approve 202612` moves it to `reports/letters/` and records who approved it and when. The draft is also made on the first trading day of each month. The letter is private, like everything in `reports/`: it uses real names and is not for sharing as it stands.
 - `uv run efc backtest ablation` re-runs the comparison in `backtests/` on a copy of the database (about two minutes).
 - `uv run efc live rehearse` runs one full cycle for every book on a copy of the database.
 - The containers and the `efc` commands share a lock file (`data/efc.duckdb.lock`), so they never write the database at the same time.
@@ -150,7 +150,7 @@ Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.1
 - **Backtest fills:** the monthly backtest assumes trades at the decision month-end close (weights earn the whole next month). The live book fills at the next open through the paper broker, so the backtest is mildly optimistic on timing.
 - **Realised returns use the data as stored:** flagged months (|monthly| > 50% or a one-day jump > 35%) are kept out of estimation, but a backtest still earns them, since the price source is split- and bonus-adjusted and most flags are genuine moves. Any confirmed bad row must be corrected in `data/raw/`, not skipped.
 - **The AI desks read only exchange filings**, not broker research, news or calls, so they see less than a professional analyst does.
-- **A short live record says little about skill.** With a tracking error near 3% a year, 2% a year of extra return needs about six years to clear a one-sided 5% test. See [`docs/writeup.md`](docs/writeup.md).
+- **A short live record says little about skill.** With a tracking error of 3–6% a year, 2% a year of extra return needs about 6 to 24 years to clear a one-sided 5% test. See [`docs/writeup.md`](docs/writeup.md).
 
 ---
 

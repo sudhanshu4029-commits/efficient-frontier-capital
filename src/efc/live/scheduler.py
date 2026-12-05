@@ -197,11 +197,14 @@ def monthly() -> None:
     if today >= first_trading_day(today) and not made:
         for p in _with_db(lambda con: monthly_pack(con, today)):
             alerts.send(f"Factsheet ready: {p.name}")
-    due = today >= first_trading_day(today) and end.date() >= s.live_start.date()
+    # The go-live month has no fill (31 Dec's decision fills in January), so it has no report.
+    due = today >= first_trading_day(today) and end.date() > s.live_start.date()
     if due and not (s.path(s.reports_dir) / f"ic_pack_{month}.xlsx").exists():
         p = _with_db(lambda con: excel_pack.excel_pack(con, month))
         alerts.send(f"Committee workbook ready: {p.name}")
-    if due and not (letter.DRAFTS / f"letter_{month}.md").exists():
+    name = f"letter_{month}.md"
+    written = (letter.DRAFTS / name).exists() or (s.path(s.reports_dir) / "letters" / name).exists()
+    if due and not written:
         p = _with_db(lambda con: letter.draft_letter(con, month))
         alerts.send(f"Letter drafted: edit {p.name}, then `efc letter approve {month}`")
 

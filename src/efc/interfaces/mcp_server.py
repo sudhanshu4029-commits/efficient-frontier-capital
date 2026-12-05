@@ -47,8 +47,17 @@ def _answer(con, **body) -> dict:
     return _clean({"prices_to": queries.last_date(con), **body, "note": DISCLAIMER})
 
 
+_open: dict = {}
+
+
 def _connect():
-    return store.open_read_only(store.current()[0])
+    """One connection to the newest copy; the one before is closed so it can be deleted."""
+    path = store.current()[0]
+    if _open.get("path") != path:
+        if _open.get("con") is not None:
+            _open["con"].close()
+        _open.update(path=path, con=store.open_read_only(path))
+    return _open["con"]
 
 
 def _symbol(con, ticker: str) -> str:

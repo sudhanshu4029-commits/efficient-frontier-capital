@@ -40,6 +40,8 @@ Starting from the index, does each added layer improve the result after costs?
 
 **The index is understated.** A is a price index without dividends, while B and C are built from dividend-adjusted prices. With an assumed yield of 1.2–1.5% a year, A would end near 6.4–6.6 over 2012–2026 and near 1.55–1.57 over 2023–2026, ahead of B in both windows and of C in the second, and level with or ahead of C over 2012–2026. This is an estimate, not the Nifty 100 total-return index, and it makes every alpha and information ratio above too generous.
 
+**Survivorship matters for B.** With only today's index members B grew to 4.43; with the members of each date, including those later dropped, it grows to 4.14. The table uses the second.
+
 **Costs matter for C.** Before costs it grew to 7.22; trading about a fifth of the book each month took that down to 6.34.
 
 ## Factor check

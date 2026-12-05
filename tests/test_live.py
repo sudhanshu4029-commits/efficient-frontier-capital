@@ -224,7 +224,8 @@ def test_scheduler_decides_nothing_before_go_live_and_at_once_after(con, tmp_pat
 
 
 @pytest.mark.parametrize("day,share", [((2027, 1, 1), 0.25), ((2027, 1, 4), 0.25), ((2027, 1, 12), 0.5), ((2027, 1, 18), 0.75),
-                                       ((2027, 1, 25), 1.0), ((2026, 11, 30), 1.0), ((2026, 12, 1), 0.25), ((2026, 12, 9), 0.25)])
+                                       ((2027, 1, 25), 1.0), ((2026, 11, 30), 1.0), ((2026, 12, 1), 0.25), ((2026, 12, 9), 0.25),
+                                       ((2027, 3, 29), 1.0), ((2027, 3, 1), 0.25)])
 def test_a_quarter_of_the_months_turnover_opens_each_week(day, share):
     assert jobs.month_share(date(*day)) == share
 

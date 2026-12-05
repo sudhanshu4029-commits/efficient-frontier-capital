@@ -66,7 +66,7 @@ These rules are fixed in `docs/decisions.md` (row `live_evaluation`) before the 
 - **Views.** Per source, once at least 30 views have been scored: hit rate, Brier score against the coin-toss value of 0.25, and calibration by stated chance. The momentum rule is scored the same way, as a benchmark for the opinions.
 - **What would count as evidence that a layer adds value:** a 90% interval for its active return that lies above zero, together with a Brier score below 0.25 on at least 30 scored views. Anything less is reported as "no evidence yet", not as a small win.
 
-**Expect a long wait.** With a tracking error near 3% a year, an honest 2% a year of extra return needs about (1.645 × 3 / 2)² ≈ 6 years to clear a one-sided 5% test. One year of live data can show that the process works and that views are calibrated or not. It cannot show skill. The scorecard on views will speak sooner than returns, because there are many views and each is scored on its own.
+**Expect a long wait.** With a tracking error of 3–6% a year, an honest 2% a year of extra return needs about (1.645 × 3 / 2)² ≈ 6 to (1.645 × 6 / 2)² ≈ 24 years to clear a one-sided 5% test. One year of live data can show that the process works and that views are calibrated or not. It cannot show skill. The scorecard on views will speak sooner than returns, because there are many views and each is scored on its own.
 
 ## Limitations
 

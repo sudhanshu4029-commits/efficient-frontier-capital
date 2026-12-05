@@ -20,8 +20,8 @@ from efc.db import connect
 from efc.live.calendar import now_ist
 
 BANNER = (
-    "Showcase version: stocks appear as codes, and positions, views and prices are at least three "
-    "months old."
+    "Showcase version: stocks appear as codes and prices as indices, and positions, views and "
+    "prices are at least three months old."
 )
 HIDDEN = "Not shown in the showcase version."
 DELAY_MONTHS = 3
@@ -86,11 +86,13 @@ COPY = {
     "from src.past_universe join al using (symbol)",
     "membership": "select alias, from_date, case when to_date <= $cut then to_date end, '', as_of "
     "from src.membership join al using (symbol) where from_date <= $cut",
-    "prices_daily": "select date, alias, open, close, adj_close, volume, downloaded_at "
-    "from src.prices_daily join al using (symbol) where date <= $cut",
+    # Prices are rebased to 100 at each stock's first close, so a level can't name it. Volumes and
+    # share counts are scaled the other way, so traded values and market caps stay true.
+    "prices_daily": "select date, alias, open / base, close / base, adj_close / base, "
+    "volume * base, downloaded_at from src.prices_daily join al using (symbol) where date <= $cut",
     "returns_monthly": "select month_end, alias, ret, as_of "
     "from src.returns_monthly join al using (symbol) where month_end <= $cut",
-    "shares_outstanding": "select alias, shares, as_of, downloaded_at "
+    "shares_outstanding": "select alias, shares * base, as_of, downloaded_at "
     "from src.shares_outstanding join al using (symbol)",
     "data_flags": "select month_end, alias, kind, value, reviewed, as_of "
     "from src.data_flags join al using (symbol) where month_end <= $cut",
@@ -98,16 +100,17 @@ COPY = {
     "factors": "select * from src.factors where month_end <= $cut",
     "rf": "select * from src.rf where month_end <= $cut",
     "benchmark_daily": "select * from src.benchmark_daily where date <= $cut",
-    "positions": "select book, date, alias, qty, price, value_inr, as_of "
+    "positions": "select book, date, alias, sign(qty), null, value_inr, as_of "
     "from src.positions join al using (symbol) where date <= $cut",
     "cash": "select * from src.cash where date <= $cut",
     "nav": "select * from src.nav where date <= $cut",
-    "trades": "select book, '', fill_date, alias, side, qty, null, value_inr, cost_inr, as_of "
-    "from src.trades join al using (symbol) where fill_date <= $cut",  # a price names the stock
+    "trades": "select book, '', fill_date, alias, side, null, null, value_inr, cost_inr, as_of "
+    "from src.trades join al using (symbol) where fill_date <= $cut",
     "events": "select 'e' || row_number() over (order by as_of), alias, type, materiality, '', '', "
     "as_of, []::VARCHAR[], as_of from src.events join al using (symbol) where as_of::DATE <= $cut",
     "challenges": f"select view_id, '{HIDDEN}', strength, '[]', c.created_at from src.challenges c "
-    "join src.views v on v.id = c.view_id where v.as_of::DATE <= $cut",
+    "join src.views v on v.id = c.view_id where v.as_of::DATE <= $cut "
+    "and c.created_at::DATE <= $cut",
 }
 
 
@@ -142,7 +145,7 @@ def _copy_views(con, cut: date, alias: dict[str, str]) -> None:
 
 
 def _copy_steps(con, cut: date, alias: dict[str, str]) -> None:
-    """Of each decision: the outcome, vetoes, eased limits and the fixed-rule views (to score)."""
+    """Of each decision: the outcome, vetoes, eased limits, target and views, all masked."""
     rows = con.execute(
         "select cycle_date, step, book, status, payload, done_at from src.cycle_steps "
         "where step in ('TRADE', 'CONSTRUCT') and cycle_date <= ?",
@@ -154,8 +157,10 @@ def _copy_steps(con, cut: date, alias: dict[str, str]) -> None:
             vetoes = [mask_text(x, alias) for x in p.get("vetoes", [])]
             keep = {"outcome": p["outcome"], "names": p.get("names", 0), "vetoes": vetoes}
         else:
-            rule = [_view(v, alias) for v in p.get("views", []) if v["source_type"] == "quant"]
-            keep = {"relaxations": p["relaxations"], "views": rule}
+            rule = [_view(v, alias) for v in p.get("views", [])]
+            target = {alias.get(k, "hidden"): w for k, w in p.get("target", {}).items()}
+            keep = {"as_of": p.get("as_of"), "target": target, "relaxations": p["relaxations"]}
+            keep["views"] = rule
         con.execute(
             "insert into cycle_steps values (?, ?, ?, ?, ?, ?)",
             [day, step, book, status, json.dumps(keep), done],
@@ -170,9 +175,14 @@ def build(src: Path, dst: Path, on: date, alias_file: Path) -> None:
         con.execute(f"attach '{Path(src).as_posix()}' as src (read_only)")
         sec = _sectors(con)
         alias = aliases(sec, alias_file)
-        al = pd.DataFrame(
-            [(s, alias[s], sec[s]) for s in sec], columns=["symbol", "alias", "sector"]
+        first = dict(
+            con.execute(
+                "select symbol, first(close order by date) / 100 from src.prices_daily "
+                "where close > 0 group by 1"
+            ).fetchall()
         )
+        rows = [(s, alias[s], sec[s], first.get(s, 1.0)) for s in sec]
+        al = pd.DataFrame(rows, columns=["symbol", "alias", "sector", "base"])
         con.register("al", al)
         for table, sql in COPY.items():
             con.execute(f"insert into {table} {sql}", {"cut": cut} if "$cut" in sql else None)
@@ -190,10 +200,13 @@ def masked(src: Path) -> Path:
     dst = src.parent / f"showcase_{src.stem}_{stamp}_{cutoff():%Y%m%d}.duckdb"
     with _lock:
         if not dst.exists():
-            part = dst.with_suffix(".part")
+            part = dst.with_suffix(f".{os.getpid()}.part")
             part.unlink(missing_ok=True)
             build(src, part, today(), src.parent / "showcase_aliases.json")
-            part.rename(dst)
+            try:
+                part.rename(dst)
+            except FileExistsError:  # another process built it first
+                part.unlink()
             for old in src.parent.glob("showcase_*.duckdb"):
                 if old != dst:
                     try:

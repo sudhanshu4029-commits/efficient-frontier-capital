@@ -50,6 +50,7 @@ def test_an_unfinished_draft_cannot_be_approved(con, dirs, monkeypatch):
     drafts, out, _ = dirs
     monkeypatch.setattr(letter, "prose_section", lambda *a: reports.TODO)
     letter.draft_letter(con, "202012", drafts)
+    assert reports._split(drafts / "letter_202012.md")[0]["private"] is True
     with pytest.raises(ValueError, match="unfinished"):
         letter.approve_letter(con, "202012", "Sudhanshu", drafts, out)
     assert not out.exists()
@@ -58,6 +59,8 @@ def test_an_unfinished_draft_cannot_be_approved(con, dirs, monkeypatch):
 def test_an_approved_letter_is_never_redrafted_or_approved_twice(con, dirs):
     drafts, out, _ = dirs
     letter.draft_letter(con, "202012", drafts)
+    with pytest.raises(ValueError, match="may hold your edits"):
+        letter.draft_letter(con, "202012", drafts)
     letter.approve_letter(con, "202012", "Sudhanshu", drafts, out)
     letter.draft_letter(con, "202012", drafts)
     with pytest.raises(ValueError, match="already approved"):
