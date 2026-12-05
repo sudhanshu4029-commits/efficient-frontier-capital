@@ -17,6 +17,7 @@ build/
 /config/coverage.yaml
 /reports/
 /exports/
+/drafts/
 excel/*.xlsx
 *.duckdb
 *.duckdb.wal

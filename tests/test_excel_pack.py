@@ -72,7 +72,16 @@ def test_the_monthly_job_writes_the_pack_once_and_only_after_go_live(dbs, tmp_pa
         return p
 
     monkeypatch.setattr(excel_pack, "excel_pack", fake)
+    monkeypatch.setattr("efc.interfaces.letter.DRAFTS", tmp_path / "drafts")
+    def draft(con, m):
+        made.append("letter " + m)
+        p = tmp_path / "drafts" / f"letter_{m}.md"
+        p.parent.mkdir(exist_ok=True)
+        p.write_text("x")
+        return p
+
+    monkeypatch.setattr("efc.interfaces.letter.draft_letter", draft)
     for now in (datetime(2026, 12, 1, 19), datetime(2027, 1, 1, 19), datetime(2027, 1, 4, 19)):
         monkeypatch.setattr(scheduler, "now_ist", lambda now=now: now)
         scheduler.monthly()
-    assert made == ["202612"] and len(sent) == 1
+    assert made == ["202612", "letter 202612"] and len(sent) == 2

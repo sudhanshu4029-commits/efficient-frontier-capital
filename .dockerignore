@@ -3,6 +3,7 @@ data
 live
 reports
 exports
+drafts
 .git
 .superpowers
 __pycache__

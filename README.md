@@ -32,10 +32,11 @@ Mean-variance utility with the v1 limits (10% stock, 25% sector, beta 0.85–1.1
 - `uv run efc mcp` lets Claude ask the fund questions, read-only: why a stock is held, risk exposures, the last rebalance, a stock's view history and the scorecard. Register it once with Claude Code:
 
   ```
-  claude mcp add efc -- uv --directory C:\path	o\efficient-frontier-capital run efc mcp
+  claude mcp add efc -- uv --directory C:\path\to\efficient-frontier-capital run efc mcp
   ```
 
   For Claude Desktop, add the same command under `mcpServers` in `claude_desktop_config.json`. With `EFC_SHOWCASE=1` in its environment it answers from the showcase copy.
+- `uv run efc letter draft 202612` drafts the month's letter in `drafts/`, numbers from the record and one prose section from the writer desk. Edit it, then `uv run efc letter approve 202612` moves it to `reports/letters/` and records who approved it and when. The draft is also made on the first trading day of each month.
 - `uv run efc backtest ablation` re-runs the comparison in `backtests/` on a copy of the database (about two minutes).
 - `uv run efc live rehearse` runs one full cycle for every book on a copy of the database.
 - The containers and the `efc` commands share a lock file (`data/efc.duckdb.lock`), so they never write the database at the same time.

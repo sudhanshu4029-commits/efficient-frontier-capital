@@ -187,7 +187,7 @@ def monthly() -> None:
     """Runs daily, works if the month's reports are missing: a PC that was off catches up."""
     import pandas as pd
 
-    from efc.interfaces import excel_pack
+    from efc.interfaces import excel_pack, letter
     from efc.performance.factsheet import monthly_pack
 
     today, s = now_ist().date(), get_settings()
@@ -201,6 +201,9 @@ def monthly() -> None:
     if due and not (s.path(s.reports_dir) / f"ic_pack_{month}.xlsx").exists():
         p = _with_db(lambda con: excel_pack.excel_pack(con, month))
         alerts.send(f"Committee workbook ready: {p.name}")
+    if due and not (letter.DRAFTS / f"letter_{month}.md").exists():
+        p = _with_db(lambda con: letter.draft_letter(con, month))
+        alerts.send(f"Letter drafted: edit {p.name}, then `efc letter approve {month}`")
 
 
 def evening_start(clock=now_ist) -> None:

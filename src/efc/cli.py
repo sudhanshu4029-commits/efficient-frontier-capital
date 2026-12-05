@@ -324,6 +324,29 @@ def run_mcp() -> None:
     main()
 
 
+letter_app = typer.Typer(no_args_is_help=True)
+app.add_typer(letter_app, name="letter")
+
+
+@letter_app.command("draft")
+def letter_draft(month: str) -> None:
+    """Draft the letter for a month (YYYYMM) in drafts/."""
+    from efc.interfaces.letter import draft_letter
+    from efc.llm import gateway
+
+    con = _open_db()
+    gateway.configure(con=con)
+    typer.echo(str(draft_letter(con, month)))
+
+
+@letter_app.command("approve")
+def letter_approve(month: str, by: str = typer.Option("Sudhanshu")) -> None:
+    """Move an edited draft to reports/letters/ and record the approval."""
+    from efc.interfaces.letter import approve_letter
+
+    typer.echo(str(approve_letter(_open_db(), month, by)))
+
+
 showcase_app = typer.Typer(no_args_is_help=True)
 app.add_typer(showcase_app, name="showcase")
 

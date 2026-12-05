@@ -1,0 +1,1 @@
+Section: the opening of the monthly letter to the fund's readers, at most 150 words. Say how each book did this month against the index, after costs, and what the committee did: decisions, holds or vetoes and why. Mention how many views were entered and scored. End with the caveat that a record this short says nothing about skill. Write as the fund, in the first person plural.
